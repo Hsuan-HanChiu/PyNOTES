@@ -325,12 +325,13 @@ def column(D, NT, Tt, Tb, Qc, Qr, P, CEPCI):
         Ar = Qr/0.568/(120-Tb)
         Opt_R = Qr*3600*8000*4.11/10**9   
         
+    Ac = abs(Ac) # Qc is negative, the area is not
     if Qc == 0:
         CP_C = 0
     elif Qc != 0 and Ac > 10:
         CP_C = 10**(4.3247-0.3030*np.log10(Ac)+0.1634*(np.log10(Ac))**2)
     elif Qc != 0 and Ac <= 10:
-        CP_C = 10**(3.3444+0.2745*np.log10(A)-0.0472*np.log10(A)**2)
+        CP_C = 10**(3.3444+0.2745*np.log10(Ac)-0.0472*np.log10(Ac)**2)
 
     if Qr == 0:
         CP_R = 0
@@ -448,6 +449,7 @@ def exchanger(Ti, To, Q, P, CEPCI):
         else:
             A = 10^4
             OPER = 10^8
+        A = abs(A) # Q is negative for cooling, the area is not
     else:
         if To > 174:
             Tlm = ((254-To)-(254-Ti))/np.log((254-To)/(254-Ti))

@@ -3,13 +3,12 @@
 This is the IDAES counterpart of Get_variable.py + TAC_cal in Aspen_commander.py.
 Costs are in kUSD (capital) and kUSD/year (operating, 8000 h/year), as for Aspen.
 
-Economics.py is used as it is. Three of its results cannot be used directly, so the
-areas are calculated here and priced with Economics.heatx (the same correlation):
-  - exchanger() gives NaN capital for a cooler, because a negative duty makes the
-    area negative.
-  - column() prices condenser and small reboilers with the tray area instead of the
-    exchanger area, for the same reason.
-  - compressor() divides its argument by 1000, so it needs W although it says kW.
+Exchanger areas are calculated here and priced with Economics.heatx, the correlation
+that Economics.py uses everywhere, for these reasons:
+  - The area belongs in the report, and exchanger() and column() do not return it.
+  - exchanger() has no result when the LMTD is 0/0, such as a boiling pure component.
+  - column() prices a reboiler below 10 m2 with the tray area.
+compressor() divides its argument by 1000, so it gets W here although it says kW.
 """
 import logging
 import math
@@ -219,6 +218,8 @@ def _cost_cstr(unit, t, o, notes):
 
 def _cost_compressor(unit, t, o, notes):
     W = _kW(unit.work_mechanical[t])
+    if W < 0:
+        raise CostingError("the compressor delivers work; it is running as a turbine")
     count = max(1, math.floor(W / 3000) + 1)
     if count > 1:
         notes.append(f"{W:.0f} kW split over {count} machines below 3000 kW")

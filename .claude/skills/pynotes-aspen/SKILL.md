@@ -30,9 +30,10 @@ Do not change these files unless the user asks.
 - `main4simu.py` calls `get_status()` without `aspen`, sets `PSO(d=2)` for four variables,
   and returns `[obj, status]` where PSO needs one number. Correct these in your copy:
   `get_status(aspen)`, `d=4`, `return obj`.
-- `Economics.exchanger` gives NaN capital for a cooler (negative duty), so `TAC_cal` is NaN
-  for a flowsheet with a cooling `Heater` block. Check for NaN before trusting an optimum.
-- `Economics.column` prices the condenser with the tray area instead of the condenser area.
+- A TAC from before December 2026 is not comparable if the flowsheet has a cooler or a
+  condenser: the cooler was NaN and the condenser was priced with the tray area.
+- `Flash2` heating and cooling is not in `TAC_cal`, and neither are pumps, `RPlug`, `RBatch`
+  and other blocks it does not list. It does not say so.
 - `Economics.compressor` divides its input by 1000, and `getvar_compressor` is documented
   as kW. Check a compressor cost by hand.
 - `Fuzzy.py` and `Pareto_plot.py` run on import; edit and run them as scripts.

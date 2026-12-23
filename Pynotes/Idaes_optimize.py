@@ -45,6 +45,10 @@ class _Problem:
             raise IdaesLinkError(f"The start point does not converge: {model.message}")
         # Scale of each objective, so that penalties always exceed real values
         self.scale = [max(abs(self._value(o)), 1e-6) for o in self.objectives]
+        for c in constraints:
+            if "path" not in c or not ("lb" in c or "ub" in c):
+                raise ValueError(f"Constraint needs 'path' and 'lb' or 'ub': {c}")
+            model.get(c["path"], c.get("units"))    # a wrong path fails here, not in a run
 
     def _objective(self, spec):
         if spec == "TAC" or callable(spec):
@@ -106,9 +110,9 @@ class _Problem:
                     found[c.get("name", c["path"])] = excess / size
         return found
 
-    def evaluate(self, x):
+    def evaluate(self, x, exact=False):
         """Run one point. Returns its history line, with 'scores' to be minimized."""
-        x = self.round(x)
+        x = tuple(map(float, x)) if exact else self.round(x)
         if x in self._cache:
             return self._cache[x]
         line = {"run": len(self.history) + 1, "x": x, "status": 1, "message": "",
@@ -135,9 +139,10 @@ class _Problem:
             line["scores"] = [o["sign"] * f for o, f in zip(self.objectives, line["objectives"])]
         elif line["objectives"] is not None:
             # Worse than any feasible point, and better when closer to the limit
-            line["scores"] = [1e3 * s * (1 + min(line["violation"], 100)) for s in self.scale]
+            line["scores"] = [1e3 * max(s, 1) * (1 + min(line["violation"], 100))
+                              for s in self.scale]
         else:
-            line["scores"] = [1e6 * s for s in self.scale]
+            line["scores"] = [1e6 * max(s, 1) for s in self.scale]
         self.history.append(line)
         self._cache[x] = line
         self._write(line)
@@ -312,7 +317,8 @@ def optimize_idaes(model, variables, objective="TAC", constraints=(), method="ps
 
     with contextlib.redirect_stdout(sys.stderr):  # keeps stdout clean for JSON
         if method == "ipopt":
-            problem.evaluate(_ipopt(problem))
+            # Rounding could step over a constraint that holds exactly at the optimum
+            problem.evaluate(_ipopt(problem), exact=True)
         else:
             _black_box(problem, method, iterations, population, folder)
 

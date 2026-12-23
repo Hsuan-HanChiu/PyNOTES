@@ -379,6 +379,30 @@ def test_maximize_goes_to_the_bound(flash, tmp_path):
     assert result["best"]["variables"][T_OUT] == pytest.approx(372, abs=1e-3)
 
 
+def test_ipopt_keeps_the_limit_despite_decimals(flash, tmp_path):
+    """Rounding the optimum to whole degrees would break the constraint."""
+    result = optimize_idaes(
+        flash, [dict(VARIABLES[0], decimal=0)], {"path": "fs.H101.heat_duty[0]"},
+        [{"path": "fs.F101.vap_outlet.flow_mol[0]", "lb": 40 / 3}],
+        method="ipopt", folder=str(tmp_path / "r"))
+    assert result["converged"]
+
+
+def test_constraint_without_limit_is_refused(flash, tmp_path):
+    with pytest.raises(ValueError, match="lb"):
+        optimize_idaes(flash, VARIABLES, "TAC", [{"path": T_OUT, "min": 3}],
+                       folder=str(tmp_path / "r"))
+
+
+def test_failed_build_does_not_pass_off_the_old_flowsheet():
+    model = link2idaes(FLASH, build_args={"feed_benzene": 0.5})
+    with pytest.raises(Exception):
+        model.rebuild(feed_benzene="wrong")
+    assert model.build_args == {"feed_benzene": 0.5}
+    assert model.rebuild(feed_benzene=0.4) == 0
+    assert model.get("fs.H101.inlet.mole_frac_comp[0,benzene]") == pytest.approx(0.4)
+
+
 def test_impossible_constraint_is_reported(flash, tmp_path):
     result = optimize_idaes(
         flash, VARIABLES, "TAC", [{"path": "fs.F101.vap_outlet.flow_mol[0]", "lb": 41}],

@@ -116,24 +116,26 @@ class IdaesModel:
 
         Flowsheets that converged are kept, so going back to one is quick.
         """
-        self.build_args.update(changes)
-        key = repr(sorted(self.build_args.items()))
+        build_args = {**self.build_args, **changes}
+        key = repr(sorted(build_args.items()))
         if key in self._built:
             self.m, self._base = self._built[key]
+            self.build_args = build_args
             self.reset()
             return self.run()
-        m = self._builder(**self.build_args)
+        m = self._builder(**build_args)
         if not isinstance(m, ConcreteModel):
             raise IdaesLinkError(
                 f"The build function returned {type(m).__name__}, not a ConcreteModel"
             )
-        self.m = m
         dof = degrees_of_freedom(m)
         if dof != 0:
             raise IdaesLinkError(
                 f"The flowsheet has {dof} degrees of freedom; fix or unfix variables "
                 "in the build function until it has 0"
             )
+        # Only now, so that build_args always describes the flowsheet in self.m
+        self.m, self.build_args = m, build_args
         self.store_base()
         self.run()
         if self.status == 0:
