@@ -63,7 +63,28 @@ def reactor(V, D, Ti, To, P, Q, n, index, CEPCI):
         Ti = To
 
     if Q < 0:
-        if (To>40) & (To<130):
+        # Up to 40 oC cooling water is too warm; the same utilities as in exchanger()
+        if To < -46:
+            Tlm = 1
+            A = Q/0.568/Tlm
+            OPER = 10**8
+
+        elif To < -17:
+            Tlm = ((Ti+48)-(To+49))/np.log((Ti+48)/(To+49))
+            A = Q/0.568/Tlm
+            OPER = -Q*3600*8000*13.11/10**9
+
+        elif To < 16:
+            Tlm = ((Ti+19)-(To+20))/np.log((Ti+19)/(To+20))
+            A = Q/0.568/Tlm
+            OPER = -Q*3600*8000*7.89/10**9
+
+        elif To <= 40:
+            Tlm = ((Ti-15)-(To-5))/np.log((Ti-15)/(To-5))
+            A = Q/0.568/Tlm
+            OPER = -Q*3600*8000*4.77/10**9
+
+        elif To < 130:
             Tlm = ((Ti-40)-(To-30))/np.log((Ti-40)/(To-30))
             OPER = -Q*3600*8000*0.378/10**9
             A = Q/0.568/Tlm
@@ -73,7 +94,7 @@ def reactor(V, D, Ti, To, P, Q, n, index, CEPCI):
                 Tlm = Ti-120
             else:
                 Tlm = ((Ti-120)-(To-120))/np.log((Ti-120)/(To-120))  
-            OPER = Q*3600*8000*(4.11/10^9-1.523/2203.04/10**6)
+            OPER = Q*3600*8000*(4.11/10**9-1.523/2203.04/10**6)
             A = Q/0.568/Tlm
         
         elif (To>=170) & (To<194): 
@@ -86,7 +107,7 @@ def reactor(V, D, Ti, To, P, Q, n, index, CEPCI):
         
         elif (To>=194) & (To<264): 
              if Ti-To == 0:
-                Tlm = Ti-18
+                Tlm = Ti-184
              else:
                 Tlm = ((Ti-184)-(To-184))/np.log((Ti-184)/(To-184))
              
@@ -101,14 +122,19 @@ def reactor(V, D, Ti, To, P, Q, n, index, CEPCI):
             OPER = Q*3600*8000*(5.66/10**9-1.523/1694.34/10**6)
             A = Q/0.568/Tlm
         
+        A = abs(A) # Q is negative for cooling, the area is not
+
     elif Q > 0:
-        if To > 174:
+        if To >= 254:
+            A = 10**4
+            OPER = 10**8 # Hotter than the high-pressured steam
+        elif To > 174:
             if Ti-To == 0:
                 Tlm = 254-Ti
             else:
                 Tlm = ((254-Ti)-(254-To))/np.log((254-Ti)/(254-To))
             
-            OPER = Q*3600*8000*5.66/10^9
+            OPER = Q*3600*8000*5.66/10**9
             A = Q/0.568/Tlm
         elif To > 150:
             if Ti-To == 0:
@@ -362,9 +388,8 @@ def compressor(W, CEPCI):
     """
     Work between 450 to 3000 kW will apply centrifugal comppressor, 
     in the range of 18 to 450 kW will apply rotary compressor,
-    work less than 18 will set to be 18 kW.
-    
-    !!Beware the units of works!!
+    work less than 18 will set to be 18 kW,
+    work of 3000 kW or more will be divided over equal machines below 3000 kW.
     
     Args:
         W (Float): Compressor duty (kW)
@@ -373,17 +398,43 @@ def compressor(W, CEPCI):
     Returns:
         List: [Captital cost, Operating cost]
     """
-    W = W/1000
-    if (W>=450) & (W<3000):
-        CP = 10**(2.2897+1.3604*np.log10(W)-0.1027*(np.log10(W))**2) # Centrifugal compressor
-    elif (W>=18) & (W<450):
-        CP = 10**(5.0355-1.8002*np.log10(W)+0.8253*(np.log10(W))**2) # Rotary Compressor
+    n = max(1, int(W//3000)+1)
+    Wn = W/n
+    if Wn >= 450:
+        CP = 10**(2.2897+1.3604*np.log10(Wn)-0.1027*(np.log10(Wn))**2) # Centrifugal compressor
+    elif Wn >= 18:
+        CP = 10**(5.0355-1.8002*np.log10(Wn)+0.8253*(np.log10(Wn))**2) # Rotary Compressor
     else:
         W_limit = 18
         CP = 10**(5.0355-1.8002*np.log10(W_limit)+0.8253*(np.log10(W_limit))**2)
 
     FBM = 2.7
-    CBM = round((CP*FBM/1000)*CEPCI/397, 2)
+    CBM = round((CP*FBM/1000)*n*CEPCI/397, 2)
+    OPER = round(W*3600*8000/10**9*18.72, 2)
+    return [CBM, OPER]
+
+def pump(W, P, CEPCI):
+    """
+    Centrifugal pump of cast steel, Turton et al. Appendix A, for 1 to 300 kW.
+    Work less than 1 kW will set to be 1 kW,
+    work of more than 300 kW will be divided over equal pumps.
+    
+    Args:
+        W (Float): Shaft power (kW)
+        P (Float): Discharge pressure (barg)
+        CEPCI (Float): CEPCI, 822.1 for 2022 Sep
+        
+    Returns:
+        List: [Captital cost, Operating cost]
+    """
+    n = max(1, int(np.ceil(W/300)))
+    Wn = max(W/n, 1)
+    CP = 10**(3.3892+0.0536*np.log10(Wn)+0.1538*(np.log10(Wn))**2)
+    if P < 10:
+        FP = 1
+    else:
+        FP = 10**(-0.3935+0.3957*np.log10(P)-0.00226*(np.log10(P))**2)
+    CBM = round(CP*(1.89+1.35*1.6*FP)/1000*n*CEPCI/397, 2)
     OPER = round(W*3600*8000/10**9*18.72, 2)
     return [CBM, OPER]
 

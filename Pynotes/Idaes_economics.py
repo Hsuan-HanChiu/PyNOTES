@@ -8,7 +8,6 @@ that Economics.py uses everywhere, for these reasons:
   - The area belongs in the report, and exchanger() and column() do not return it.
   - exchanger() has no result when the LMTD is 0/0, such as a boiling pure component.
   - column() prices a reboiler below 10 m2 with the tray area.
-compressor() divides its argument by 1000, so it gets W here although it says kW.
 """
 import logging
 import math
@@ -205,14 +204,10 @@ def _cost_cstr(unit, t, o, notes):
     count, V = _volumes(to_units(unit.volume[t], pyunits.m**3), 35)
     D = (V * 2 / np.pi) ** (1 / 3)
     Q = _kW(unit.heat_duty[t]) if unit.component("heat_duty") is not None else 0.0
-    # The vessel price depends on whether there is a duty, not on its size. The utility
-    # is priced by exchanger(), because reactor() raises TypeError at some temperatures.
-    vessel = eco.reactor(V, D, 90, 100, _barg(outlet), 1 if abs(Q) > 1e-6 else 0,
-                         count, "CSTR", o["CEPCI"])[0]
-    op = 0.0
-    if abs(Q) > 1e-6:
-        T = _degC(outlet)
-        op = _utility_exchanger(T, T, Q, _barg(outlet), o["CEPCI"], [])[1]
+    T = _degC(outlet)
+    if (Q > 0 and T >= 254) or (Q < 0 and T < -46):
+        raise CostingError(f"no utility for a reactor at {T:.0f} degC")
+    vessel, op = eco.reactor(V, D, T, T, _barg(outlet), Q, count, "CSTR", o["CEPCI"])
     return vessel, op, {"volume_m3": V, "vessels": count, "duty_kW": Q}
 
 
@@ -225,8 +220,18 @@ def _cost_compressor(unit, t, o, notes):
         notes.append(f"{W:.0f} kW split over {count} machines below 3000 kW")
     if W / count < 18:
         notes.append("priced as 18 kW, the smallest size of the correlation")
-    cap, op = eco.compressor(W / count * 1000, o["CEPCI"])  # this function needs W
-    return cap * count, op * count, {"work_kW": W, "machines": count}
+    cap, op = eco.compressor(W, o["CEPCI"])
+    return cap, op, {"work_kW": W, "machines": count}
+
+
+def _cost_pump(unit, t, o, notes):
+    W = _kW(unit.work_mechanical[t])
+    if W < 0:
+        raise CostingError("the pump delivers work; it is running as a turbine")
+    if W < 1:
+        notes.append("priced as 1 kW, the smallest size of the correlation")
+    cap, op = eco.pump(W, _barg(_cv_ends(unit, t)[1]), o["CEPCI"])
+    return cap, op, {"work_kW": W, "pumps": max(1, math.ceil(W / 300))}
 
 
 def _cost_column(unit, t, o, notes):
@@ -302,9 +307,9 @@ def cost_report(model, **options):
                 result = _cost_heater(unit, t, o, notes)
             elif isinstance(unit, CSTRData):
                 result = _cost_cstr(unit, t, o, notes)
-            elif (isinstance(unit, PressureChangerData) and unit.config.compressor
-                  and unit.config.thermodynamic_assumption != ThermodynamicAssumption.pump):
-                result = _cost_compressor(unit, t, o, notes)
+            elif isinstance(unit, PressureChangerData) and unit.config.compressor:
+                pump = unit.config.thermodynamic_assumption == ThermodynamicAssumption.pump
+                result = (_cost_pump if pump else _cost_compressor)(unit, t, o, notes)
             else:
                 result = None
                 report["uncosted"][name] = f"Economics.py has no correlation for {kind}"

@@ -50,6 +50,6 @@ variables when you can.
 ## What the TAC contains
 
 The correlations of `Economics.py` with 8000 h/year, CEPCI 821.1 and 3 years payback, as for
-Aspen Plus. Not contained: raw materials, products, pumps and turbines; units left out are
+Aspen Plus. Not contained: raw materials, products and turbines; units left out are
 listed under `uncosted`. A column diameter is sized from an F-factor of 1.2 Pa^0.5, and the
 liquid density is 800 kg/m3 if the model has none. Both can be changed under `costing`.

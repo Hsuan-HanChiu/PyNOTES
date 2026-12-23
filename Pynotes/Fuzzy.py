@@ -35,18 +35,12 @@ def objective_function(x, index_i):
     return multi_objective_function(x, index, index_i)
 
 def fuzzy_objective_function(x):
-    x1 = x[0]
-    x2 = x[1]
-    
-    obj = [
-            x1**2 - x2/5,
-            (x1 - x2**2),
-    ]
-    obj = np.array(obj)
-    obj = (max_scores-obj)/scores
-    obj = max(((max_scores-obj)/scores))
-    return -obj
-    
+    """Satisfaction is 1 at the minimum of an objective and 0 at its maximum.
+    The least satisfied objective counts, and optimize() minimizes, so it is negative.
+    """
+    obj = np.array([multi_objective_function(x, i) for i in range(n_objectives)])
+    return -min((max_scores-obj)/ranges)
+
 
 scores = np.zeros(n_objectives*2)
 num = -1
@@ -60,10 +54,10 @@ for i in range(n_objectives):
             filename2 = filename1 + '_run' + str(k+1)
             if j == 1:
                 index_i = 1
-                filename3 = filename2 + '_minimize'
+                filename3 = filename2 + '_maximize'
                 wbpath = os.path.join(os.path.abspath('.'), filename3)
 
-                res = optimize(n_iterations,
+                res, _ = optimize(n_iterations,
                                xMax,
                                xMin,
                                decimal,
@@ -80,9 +74,9 @@ for i in range(n_objectives):
             
             else:
                 index_i = 0
-                filename3 = filename2 + '_maximize'
+                filename3 = filename2 + '_minimize'
                 wbpath = os.path.join(os.path.abspath('.'), filename3)
-                res = optimize(n_iterations,
+                res, _ = optimize(n_iterations,
                                xMax,
                                xMin,
                                decimal,
@@ -99,14 +93,11 @@ for i in range(n_objectives):
                         
 print('-----------------------------------------') 
 print('Results from previous runs: ', scores)
-max_scores = []
-for i in range(n_objectives):
-    max_scores.append(scores[2*i+1])
-min_scores = np.array(max_scores)
-scores = np.diff(scores.reshape(n_objectives, -1)).flatten()
+min_scores, max_scores = scores[0::2], scores[1::2]
+ranges = max_scores - min_scores
 csv_filename += '_fuzzy'
 wbpath = os.path.join(os.path.abspath('.'), csv_filename)
-res = optimize(n_iterations,
+res, best = optimize(n_iterations,
                xMax,
                xMin,
                decimal,
@@ -117,4 +108,4 @@ res = optimize(n_iterations,
                data_label)
 
 print('-----------------------------------------') 
-print(f"Fuzzy final satisfication {-res:.2%}")
+print(f"Fuzzy final satisfication {-res:.2%} at {best}")

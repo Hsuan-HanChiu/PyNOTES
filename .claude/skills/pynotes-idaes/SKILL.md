@@ -30,7 +30,7 @@ If `check` fails: `pip install idaes-pse && idaes get-extensions`.
    Only listed inputs can be set; everything else is a result.
 3. **`run`** at a few points in the range you will search, before optimizing.
 4. **`cost`** if TAC is the objective. Read `errors`, `uncosted` and `notes`, and tell the
-   user about them: `uncosted` units (pumps, turbines, some reactors) are not in the TAC.
+   user about them: `uncosted` units (turbines, some reactors) are not in the TAC.
 5. **`optimize`**, then check the result as described below.
 
 ## Optimization config

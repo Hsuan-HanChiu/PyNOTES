@@ -211,8 +211,7 @@ def _saponification_feed(port, T):
         port.conc_mol_comp[0, comp].fix(number)
 
 
-def test_pump_is_listed_as_left_out():
-    """Economics.py has no pump, so TAC must say that it leaves one out."""
+def test_pump():
     from idaes.models.properties.examples.saponification_thermo import (
         SaponificationParameterBlock)
 
@@ -229,7 +228,12 @@ def test_pump_is_listed_as_left_out():
         return m
 
     report = ieco.cost_report(link2idaes(build))
-    assert list(report["uncosted"]) == ["fs.U"] and not report["units"]
+    # 1e-3 m3/s through 1 bar at 75 % efficiency, below the smallest pump of 1 kW
+    kW = 1e-3 * 1e5 / 0.75 / 1000
+    unit = report["units"]["fs.U"]
+    assert unit["size"]["work_kW"] == pytest.approx(kW, rel=1e-4)
+    assert unit["capital"] == pytest.approx(
+        10 ** 3.3892 * (1.89 + 1.35 * 1.6) / 1000 * CEPCI / 397, abs=0.01)
 
 
 def test_compressor_from_flowsheet():
