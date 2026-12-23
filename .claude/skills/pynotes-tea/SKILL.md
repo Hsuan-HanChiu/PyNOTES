@@ -29,7 +29,7 @@ price = brentq(lambda p: irr(p) - 0.15, low, high)   # minimum selling price at 
   the labour cost. The other numbers above are those of `Examples/TEA/TEA_main.py`.
 - `Proj_life` counts from the start of construction, so 12 with `Cons_per=2` is 10 years
   of operation.
-- `nan` means that the cash flow never turns positive: raise `low` until `irr(low)` is a
+- `nan` or `-1.0` means that the money is never earned back: raise `low` until `irr(low)` is a
   number below the target.
 - Report the price together with TMC, TWC, CEPCI and the target IRR; it means little
   without them.
