@@ -9,6 +9,24 @@ Other files, such Economic.py, Get_variable.py, can cooperate with Aspen Plus to
 ```bash
 pip install -r requirements.txt
 ```
+For IDAES (any operating system):
+```bash
+pip install -e ".[idaes]"
+idaes get-extensions
+```
+
+## Simulators
+| | Aspen Plus | IDAES |
+|---|---|---|
+| Needs | Windows, Aspen Plus, pywin32 | idaes-pse, IPOPT |
+| Link | Aspen_commander.py, Get_variable.py | Idaes_commander.py |
+| Total annual cost | TAC_cal in Aspen_commander.py | Idaes_economics.py |
+| Optimization | your script with Pso.py, SA.py, ... | Idaes_optimize.py, same algorithms plus IPOPT |
+| Example | Examples/Simulator-oriented optimization | Examples/IDAES-oriented optimization |
+
+## Agent skills
+`.claude/skills/` has instructions for coding agents such as Claude Code: `pynotes-idaes`,
+`pynotes-aspen` and `pynotes-tea`. The agent uses `python -m Pynotes.Idaes_cli`, which prints JSON.
 
 ## Acknwoledge
 The primary developer is Hsuan-Han Chiu with support from the following contributors.

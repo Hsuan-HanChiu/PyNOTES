@@ -9,7 +9,7 @@ setup(
     long_description=open("README.md").read(),
     long_description_content_type="text/markdown",
     url="https://github.com/sean55123/PyNOTES",
-    packages=find_packages(), 
+    packages=find_packages(include=["Pynotes"]),
     classifiers=[
         "Programming Language :: Python :: 3",
         "License :: OSI Approved :: MIT License",
@@ -20,5 +20,7 @@ setup(
                       "pandas", 
                       "scipy", 
                       "matplotlib",
-                      "numpy_financial"],  
+                      "numpy_financial"],
+    extras_require={"idaes": ["idaes-pse>=2.13"],
+                    "test": ["pytest"]},
 )

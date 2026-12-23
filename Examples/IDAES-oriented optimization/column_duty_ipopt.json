@@ -1,0 +1,13 @@
+{
+  "model": "column_model.py",
+  "variables": [
+    {"path": "fs.D101.condenser.reflux_ratio", "lb": 0.8, "ub": 4, "decimal": 6},
+    {"path": "fs.D101.reboiler.boilup_ratio", "lb": 0.8, "ub": 4, "decimal": 6}
+  ],
+  "objective": {"path": "fs.D101.reboiler.heat_duty[0]", "units": "kW"},
+  "constraints": [
+    {"name": "benzene in distillate", "path": "fs.D101.condenser.distillate.mole_frac_comp[0,benzene]", "lb": 0.90},
+    {"name": "toluene in bottoms", "path": "fs.D101.reboiler.bottoms.mole_frac_comp[0,toluene]", "lb": 0.90}
+  ],
+  "method": "ipopt"
+}
