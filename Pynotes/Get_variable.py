@@ -19,7 +19,7 @@ def getvar_reactor(bname, r_time, liq_hold, aspen):
         if type_node is None:
             logging.error(f"BLKTYPE node not found for block: {bname}")
             return None
-        type = type_node.value
+        type = type_node.value.upper()
 
         if type == "RBATCH":
             try:
@@ -322,4 +322,26 @@ def getvar_compressor(bname, aspen):
         return None
     except Exception as e:
         logging.error(f"Unexpected error in getvar_compressor for block '{bname}': {e}")
+        return None
+
+
+def getvar_pump(bname, aspen):
+    """
+    Args:
+        bname (String): Block name
+        aspen (String): Your Aspen Plus file
+
+    Returns:
+        List: [Shaft power (kW), Discharge pressure (barg)] 
+    """
+    try:
+        oname = aspen.Application.Tree.FindNode(f"\\Data\\Flowsheet\\Section\\GLOBAL\\Input\\OUTSTRM\\{bname}\\#0").value
+        W = aspen.Application.Tree.FindNode(f'\\Data\\Blocks\\{bname}\\Output\\BRAKE_POWER').ValueForUnit(13, 14)
+        P = aspen.Application.Tree.FindNode(f'\\Data\\Streams\\{oname}\\Output\\PRES_OUT\\MIXED').ValueForUnit(20, 15)
+        return [W, P]
+    except AttributeError as e:
+        logging.error(f"Error processing pump block '{bname}': {e}")
+        return None
+    except Exception as e:
+        logging.error(f"Unexpected error in getvar_pump for block '{bname}': {e}")
         return None

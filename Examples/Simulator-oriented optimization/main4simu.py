@@ -20,6 +20,7 @@ def Cal_obj(aspen):
     """Customize your objective function here.
     """
     status = get_status(aspen)
+    obj = 10e7
     if status == 0:
         obj = 0
     return obj  
@@ -51,18 +52,15 @@ YourAspenFile = "Example.apw"
 def objective_function(x):
     global filepath
     aspen, filepath = link2aspen(YourAspenFile)
-    var_input(x, aspen)
-    status = get_status()
-    if status == 0:
-        obj = TAC_cal(aspen) # Self-deifined objective please use Cal_obj function
-        obj = [obj, status]
-    else:
-        obj = [10e7, status]
+    try:
+        var_input(x, aspen)
+        if get_status(aspen) == 0:
+            return TAC_cal(aspen) # Self-deifined objective please use Cal_obj function
+        return 10e7
+    finally: # Otherwise every run leaves an Aspen Plus open
         aspen.close()
         aspen.quit()
         time.sleep(0.5)
-        aspen, filepath = link2aspen(YourAspenFile)
-    return obj
 
 
 
@@ -76,9 +74,9 @@ csv_filename = 'try'
 wbpath = os.path.join(os.path.abspath('.'),csv_filename)
 data_label = ["num of runs", "Num of stage", "Input stage", "Distillate rate", "Reflux ratio", "TAC"]
 
-pso = PSO(d=2, size=40, c1=0.5, c2=0.5)
+pso = PSO(d=4, size=40, c1=0.5, c2=0.5)
 # gp = GaussianProcess(kernel=rbf_kernel)
-# sa = SA(T0=100, Tf=0.1, k=0.85, step=[3, 3], index=[0, 0], X_init=[0, 0])
+# sa = SA(T0=100, Tf=0.1, k=0.85, step=[2, 1, 10, 1], index=[0, 0, 1, 1], X_init=[20, 18, 100, 2])
 
 start_time = time.perf_counter()
 score, params = optimize(n_iterations,

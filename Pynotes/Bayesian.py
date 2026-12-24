@@ -31,12 +31,13 @@ def rbf_kernel(X1, X2, length_scale=1.0, variance=1.0):
 
 def expected_improvement(X, X_sample, model, xi):
     X = np.atleast_2d(X)
-    mu, sigma = model.predict(X)
+    mu, variance = model.predict(X)
+    sigma = np.sqrt(np.maximum(variance, 0))
     mu_sample, _ = model.predict(X_sample)
     
     mu_sample_opt = np.min(mu_sample)
     
-    with np.errstate(divide='warn'):
+    with np.errstate(divide='ignore', invalid='ignore'):
         imp = mu_sample_opt - mu - xi
         Z = imp / sigma
         ei = imp * norm.cdf(Z) + sigma * norm.pdf(Z)

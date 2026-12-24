@@ -1,5 +1,18 @@
 import numpy as np
 
+# Utility prices in USD/GJ, for every function in this file.
+# Source: Table 2 of H.-H. Chiu, B.-Y. Yu, J. Taiwan Inst. Chem. Eng. 156 (2024) 105340,
+# doi:10.1016/j.jtice.2023.105340. The table has no NH3 price.
+STEAM_120 = 4.11      # 2 bar
+STEAM_160 = 4.54      # 6 bar
+STEAM_184 = 4.77      # 11 bar
+STEAM_254 = 5.66      # 42 bar
+ELECTRICITY = 16.9
+COOLING_WATER = 0.378 # 30 oC
+CHILLED_WATER = 4.43  # 5 to 15 oC
+NH3 = 7.89            # -20 to -19 oC
+PROPYLENE = 13.11     # -49 to -48 oC
+
 def reactor(V, D, Ti, To, P, Q, n, index, CEPCI):
     """
     Here calculates the bare module cost for reactor.
@@ -63,9 +76,30 @@ def reactor(V, D, Ti, To, P, Q, n, index, CEPCI):
         Ti = To
 
     if Q < 0:
-        if (To>40) & (To<130):
+        # Up to 40 oC cooling water is too warm; the same utilities as in exchanger()
+        if To < -46:
+            Tlm = 1
+            A = Q/0.568/Tlm
+            OPER = 10**8
+
+        elif To < -17:
+            Tlm = ((Ti+48)-(To+49))/np.log((Ti+48)/(To+49))
+            A = Q/0.568/Tlm
+            OPER = -Q*3600*8000*PROPYLENE/10**9
+
+        elif To < 16:
+            Tlm = ((Ti+19)-(To+20))/np.log((Ti+19)/(To+20))
+            A = Q/0.568/Tlm
+            OPER = -Q*3600*8000*NH3/10**9
+
+        elif To <= 40:
+            Tlm = ((Ti-15)-(To-5))/np.log((Ti-15)/(To-5))
+            A = Q/0.568/Tlm
+            OPER = -Q*3600*8000*CHILLED_WATER/10**9
+
+        elif To < 130:
             Tlm = ((Ti-40)-(To-30))/np.log((Ti-40)/(To-30))
-            OPER = -Q*3600*8000*0.378/10**9
+            OPER = -Q*3600*8000*COOLING_WATER/10**9
             A = Q/0.568/Tlm
             
         elif (To>=130) & (To<170):
@@ -73,7 +107,7 @@ def reactor(V, D, Ti, To, P, Q, n, index, CEPCI):
                 Tlm = Ti-120
             else:
                 Tlm = ((Ti-120)-(To-120))/np.log((Ti-120)/(To-120))  
-            OPER = Q*3600*8000*(4.11/10^9-1.523/2203.04/10**6)
+            OPER = Q*3600*8000*(STEAM_120/10**9-1.523/2203.04/10**6)
             A = Q/0.568/Tlm
         
         elif (To>=170) & (To<194): 
@@ -81,16 +115,16 @@ def reactor(V, D, Ti, To, P, Q, n, index, CEPCI):
                  Tlm = Ti-160
             else:
                  Tlm = ((Ti-160)-(To-160))/np.log((Ti-160)/(To-160))
-            OPER = Q*3600*8000*(4.54/10**9-1.523/2081.86/10**6)
+            OPER = Q*3600*8000*(STEAM_160/10**9-1.523/2081.86/10**6)
             A = Q/0.568/Tlm
         
         elif (To>=194) & (To<264): 
              if Ti-To == 0:
-                Tlm = Ti-18
+                Tlm = Ti-184
              else:
                 Tlm = ((Ti-184)-(To-184))/np.log((Ti-184)/(To-184))
              
-             OPER = Q*3600*8000*(4.77/10**9-1.523/1999.72/10**6)
+             OPER = Q*3600*8000*(STEAM_184/10**9-1.523/1999.72/10**6)
              A = Q/0.568/Tlm
         else:
             if Ti-To == 0:
@@ -98,17 +132,22 @@ def reactor(V, D, Ti, To, P, Q, n, index, CEPCI):
             else:
                 Tlm = ((Ti-254)-(To-254))/np.log((Ti-254)/(To-254))
          
-            OPER = Q*3600*8000*(5.66/10**9-1.523/1694.34/10**6)
+            OPER = Q*3600*8000*(STEAM_254/10**9-1.523/1694.34/10**6)
             A = Q/0.568/Tlm
         
+        A = abs(A) # Q is negative for cooling, the area is not
+
     elif Q > 0:
-        if To > 174:
+        if To >= 254:
+            A = 10**4
+            OPER = 10**8 # Hotter than the high-pressured steam
+        elif To > 174:
             if Ti-To == 0:
                 Tlm = 254-Ti
             else:
                 Tlm = ((254-Ti)-(254-To))/np.log((254-Ti)/(254-To))
             
-            OPER = Q*3600*8000*5.66/10^9
+            OPER = Q*3600*8000*STEAM_254/10**9
             A = Q/0.568/Tlm
         elif To > 150:
             if Ti-To == 0:
@@ -116,7 +155,7 @@ def reactor(V, D, Ti, To, P, Q, n, index, CEPCI):
             else:
                 Tlm = ((184-Ti)-(184-To))/np.log((184-Ti)/(184-To))
             
-            OPER = Q*3600*8000*4.77/10**9
+            OPER = Q*3600*8000*STEAM_184/10**9
             A = Q/0.568/Tlm  
         
         elif To > 110:
@@ -125,7 +164,7 @@ def reactor(V, D, Ti, To, P, Q, n, index, CEPCI):
             else:
                 Tlm = ((160-Ti)-(160-To))/np.log((160-Ti)/(160-To))
             
-            OPER = Q*3600*8000*4.54/10**9
+            OPER = Q*3600*8000*STEAM_160/10**9
             A = Q/0.568/Tlm
         
         else:
@@ -133,7 +172,7 @@ def reactor(V, D, Ti, To, P, Q, n, index, CEPCI):
                 Tlm = 120-Ti
             else:
                 Tlm = ((120-Ti)-(120-To))/np.log((120-Ti)/(120-To))
-            OPER = Q*3600*8000*4.11/10**9
+            OPER = Q*3600*8000*STEAM_120/10**9
             A = Q/0.568/Tlm        
     else:
         OPER = 0
@@ -273,32 +312,32 @@ def column(D, NT, Tt, Tb, Qc, Qr, P, CEPCI):
 
     if Tt >= 194:
         Cond1lm = Tt-184
-        Opt_C = Qc*3600*8000*(4.77/10**9-1.523/1999.72/10**6)
+        Opt_C = Qc*3600*8000*(STEAM_184/10**9-1.523/1999.72/10**6)
         Ac = Qc/0.852/Cond1lm
     elif Tt >= 170: 
         Cond1lm = Tt-160
-        Opt_C = Qc*3600*8000*(4.54/10**9-1.523/2081.86/10**6)
+        Opt_C = Qc*3600*8000*(STEAM_160/10**9-1.523/2081.86/10**6)
         Ac = Qc/0.852/Cond1lm
     elif Tt >= 130:
         Cond1lm = (Tt-120)
         Ac = Qc/0.852/Cond1lm
-        Opt_C = Qc*3600*8000*(4.11/10**9-1.523/2203.04/10**6)
+        Opt_C = Qc*3600*8000*(STEAM_120/10**9-1.523/2203.04/10**6)
     elif Tt >= 47:
         Cond1lm = ((Tt-40)-(Tt-30))/np.log((Tt-40)/(Tt-30))
-        Opt_C = -Qc*3600*8000*0.378/10**9
+        Opt_C = -Qc*3600*8000*COOLING_WATER/10**9
         Ac = Qc/0.852/Cond1lm
     elif Tt >= 16:
         Cond1lm = ((Tt-15)-(Tt-5))/np.log((Tt-15)/(Tt-5))
         Ac = Qc/0.852/Cond1lm
-        Opt_C = -Qc*3600*8000*4.77/10**9
+        Opt_C = -Qc*3600*8000*CHILLED_WATER/10**9
     elif Tt >= -17:
         Cond1lm = ((Tt-(-20))-(Tt-(-19)))/np.log((Tt-(-20))/(Tt-(-19)))
         Ac = Qc/0.852/Cond1lm
-        Opt_C = -Qc*3600*8000*7.89/10**9
+        Opt_C = -Qc*3600*8000*NH3/10**9
     elif Tt >= -46:
         Cond1lm = ((Tt-(-49))-(Tt-(-48)))/np.log((Tt-(-49))/(Tt-(-48)))
         Ac = Qc/0.852/Cond1lm
-        Opt_C = -Qc*3600*8000*13.11/10**9
+        Opt_C = -Qc*3600*8000*PROPYLENE/10**9
     elif Qc == 0:
         Ac = 0
         Opt_C = 0
@@ -311,26 +350,27 @@ def column(D, NT, Tt, Tb, Qc, Qr, P, CEPCI):
         Ar = 10^4
     elif Tb >= 174:
         Ar = Qr/0.568/(254-Tb)
-        Opt_R = Qr*3600*8000*5.66/10**9
+        Opt_R = Qr*3600*8000*STEAM_254/10**9
     elif Tb >= 150:
         Ar = Qr/0.568/(184-Tb)
-        Opt_R = Qr*3600*8000*4.77/10**9
+        Opt_R = Qr*3600*8000*STEAM_184/10**9
     elif Tb >= 110:
         Ar = Qr/0.568/(160-Tb)
-        Opt_R = Qr*3600*8000*4.54/10**9
+        Opt_R = Qr*3600*8000*STEAM_160/10**9
     elif Qr == 0:
         Ar = 0
         Opt_R = 0
     else:
         Ar = Qr/0.568/(120-Tb)
-        Opt_R = Qr*3600*8000*4.11/10**9   
+        Opt_R = Qr*3600*8000*STEAM_120/10**9   
         
+    Ac = abs(Ac) # Qc is negative, the area is not
     if Qc == 0:
         CP_C = 0
     elif Qc != 0 and Ac > 10:
         CP_C = 10**(4.3247-0.3030*np.log10(Ac)+0.1634*(np.log10(Ac))**2)
     elif Qc != 0 and Ac <= 10:
-        CP_C = 10**(3.3444+0.2745*np.log10(A)-0.0472*np.log10(A)**2)
+        CP_C = 10**(3.3444+0.2745*np.log10(Ac)-0.0472*np.log10(Ac)**2)
 
     if Qr == 0:
         CP_R = 0
@@ -361,9 +401,8 @@ def compressor(W, CEPCI):
     """
     Work between 450 to 3000 kW will apply centrifugal comppressor, 
     in the range of 18 to 450 kW will apply rotary compressor,
-    work less than 18 will set to be 18 kW.
-    
-    !!Beware the units of works!!
+    work less than 18 will set to be 18 kW,
+    work of 3000 kW or more will be divided over equal machines below 3000 kW.
     
     Args:
         W (Float): Compressor duty (kW)
@@ -372,18 +411,44 @@ def compressor(W, CEPCI):
     Returns:
         List: [Captital cost, Operating cost]
     """
-    W = W/1000
-    if (W>=450) & (W<3000):
-        CP = 10**(2.2897+1.3604*np.log10(W)-0.1027*(np.log10(W))**2) # Centrifugal compressor
-    elif (W>=18) & (W<450):
-        CP = 10**(5.0355-1.8002*np.log10(W)+0.8253*(np.log10(W))**2) # Rotary Compressor
+    n = max(1, int(W//3000)+1)
+    Wn = W/n
+    if Wn >= 450:
+        CP = 10**(2.2897+1.3604*np.log10(Wn)-0.1027*(np.log10(Wn))**2) # Centrifugal compressor
+    elif Wn >= 18:
+        CP = 10**(5.0355-1.8002*np.log10(Wn)+0.8253*(np.log10(Wn))**2) # Rotary Compressor
     else:
         W_limit = 18
         CP = 10**(5.0355-1.8002*np.log10(W_limit)+0.8253*(np.log10(W_limit))**2)
 
     FBM = 2.7
-    CBM = round((CP*FBM/1000)*CEPCI/397, 2)
-    OPER = round(W*3600*8000/10**9*18.72, 2)
+    CBM = round((CP*FBM/1000)*n*CEPCI/397, 2)
+    OPER = round(W*3600*8000/10**9*ELECTRICITY, 2)
+    return [CBM, OPER]
+
+def pump(W, P, CEPCI):
+    """
+    Centrifugal pump of cast steel, Turton et al. Appendix A, for 1 to 300 kW.
+    Work less than 1 kW will set to be 1 kW,
+    work of more than 300 kW will be divided over equal pumps.
+    
+    Args:
+        W (Float): Shaft power (kW)
+        P (Float): Discharge pressure (barg)
+        CEPCI (Float): CEPCI, 822.1 for 2022 Sep
+        
+    Returns:
+        List: [Captital cost, Operating cost]
+    """
+    n = max(1, int(np.ceil(W/300)))
+    Wn = max(W/n, 1)
+    CP = 10**(3.3892+0.0536*np.log10(Wn)+0.1538*(np.log10(Wn))**2)
+    if P < 10:
+        FP = 1
+    else:
+        FP = 10**(-0.3935+0.3957*np.log10(P)-0.00226*(np.log10(P))**2)
+    CBM = round(CP*(1.89+1.35*1.6*FP)/1000*n*CEPCI/397, 2)
+    OPER = round(W*3600*8000/10**9*ELECTRICITY, 2)
     return [CBM, OPER]
 
 def exchanger(Ti, To, Q, P, CEPCI):
@@ -415,55 +480,56 @@ def exchanger(Ti, To, Q, P, CEPCI):
     if Q < 0:
         if  To >= 264:
             Tlm = To-254
-            OPER = Q*3600*8000*(5.66/10**9-1.523/1999.72/10**6)
+            OPER = Q*3600*8000*(STEAM_254/10**9-1.523/1999.72/10**6)
             A = Q/0.852/Tlm
         elif To >= 194:
             Tlm = To-184
-            OPER = Q*3600*8000*(4.77/10**9-1.523/1999.72/10**6)
+            OPER = Q*3600*8000*(STEAM_184/10**9-1.523/1999.72/10**6)
             A = Q/0.852/Tlm
         elif To >= 170: 
             Tlm = To-160
-            OPER = Q*3600*8000*(4.54/10**9-1.523/2081.86/10**6)
+            OPER = Q*3600*8000*(STEAM_160/10**9-1.523/2081.86/10**6)
             A = Q/0.852/Tlm
         elif To >= 130:
             Tlm = (To-120)
             A = Q/0.852/Tlm
-            OPER = Q*3600*8000*(4.11/10**9-1.523/2203.04/10**6)
+            OPER = Q*3600*8000*(STEAM_120/10**9-1.523/2203.04/10**6)
         elif To >= 47:
             Tlm = ((Ti-40)-(To-30))/np.log((Ti-40)/(To-30))
-            OPER = -Q*3600*8000*0.378/10**9
+            OPER = -Q*3600*8000*COOLING_WATER/10**9
             A = Q/0.852/Tlm
         elif To >= 16:
             Tlm = ((Ti-15)-(To-5))/np.log((Ti-15)/(To-5))
             A = Q/0.852/Tlm
-            OPER = -Q*3600*8000*4.77/10**9
+            OPER = -Q*3600*8000*CHILLED_WATER/10**9
         elif To >= -17:
             Tlm = ((Ti-(-19))-(To-(-20)))/np.log((Ti-(-19))/(To-(-20)))
             A = Q/0.852/Tlm
-            OPER = -Q*3600*8000*7.89/10**9
+            OPER = -Q*3600*8000*NH3/10**9
         elif To >= -46:
             Tlm = ((Ti-(-48))-(To-(-49)))/np.log((Ti-(-48))/(To-(-49)))
             A = Q/0.852/Tlm
-            OPER = -Q*3600*8000*13.11/10**9
+            OPER = -Q*3600*8000*PROPYLENE/10**9
         else:
             A = 10^4
             OPER = 10^8
+        A = abs(A) # Q is negative for cooling, the area is not
     else:
         if To > 174:
             Tlm = ((254-To)-(254-Ti))/np.log((254-To)/(254-Ti))
-            OPER = Q*3600*8000*5.66/10**9
+            OPER = Q*3600*8000*STEAM_254/10**9
             A = Q/0.568/Tlm
         elif To > 150:
             Tlm = ((184-To)-(184-Ti))/np.log((184-To)/(184-Ti))
-            OPER = Q*3600*8000*4.77/10**9
+            OPER = Q*3600*8000*STEAM_184/10**9
             A = Q/0.568/Tlm    
         elif To > 110:
             Tlm = ((160-To)-(160-Ti))/np.log((160-To)/(160-Ti))
-            OPER = Q*3600*8000*2.78/10**9
+            OPER = Q*3600*8000*STEAM_160/10**9
             A = Q/0.568/Tlm
         else:
             Tlm = ((120-To)-(120-Ti))/np.log((120-To)/(120-Ti))
-            OPER = Q*3600*8000*2.52/10**9
+            OPER = Q*3600*8000*STEAM_120/10**9
             A = Q/0.568/Tlm
             
     if P < 5:

@@ -96,7 +96,7 @@ def crossover_and_mutation(mating_pool, pop_size, mutation_rate, xMax, xMin, dec
         parent2 = random.choice(mating_pool)
         child_x = (parent1.x + parent2.x) / 2  
         if random.random() < mutation_rate:  
-            child_x += np.random.uniform(-0.5, 0.5)
+            child_x += np.random.uniform(-0.5, 0.5, size=len(child_x))
         child_x = np.array([min(max(child_x[i], xMin[i]), xMax[i]) for i in range(len(child_x))])
         child_x = np.array([round(child_x[i], decimal[i]) for i in range(len(child_x))])
         offspring.append(Individual(child_x))
@@ -140,6 +140,7 @@ def optimize(n_iterations, xMax, xMin, decimal, objective_function, model, csvfi
             if len(new_population) + len(front) <= pop_size:
                 new_population.extend(front)
             else:
+                calculate_crowding_distance(front)
                 front.sort(key=lambda x: x.crowding_distance, reverse=True)
                 new_population.extend(front[:pop_size - len(new_population)])
                 break

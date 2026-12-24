@@ -1,0 +1,18 @@
+{
+  "model": "column_model.py",
+  "variables": [
+    {"path": "fs.D101.condenser.reflux_ratio", "lb": 0.8, "ub": 4, "decimal": 3},
+    {"path": "fs.D101.reboiler.boilup_ratio", "lb": 0.8, "ub": 4, "decimal": 3},
+    {"build_arg": "n_trays", "lb": 8, "ub": 20, "decimal": 0},
+    {"build_arg": "feed_tray", "lb": 4, "ub": 10, "decimal": 0}
+  ],
+  "objective": "TAC",
+  "constraints": [
+    {"name": "benzene in distillate", "path": "fs.D101.condenser.distillate.mole_frac_comp[0,benzene]", "lb": 0.90},
+    {"name": "toluene in bottoms", "path": "fs.D101.reboiler.bottoms.mole_frac_comp[0,toluene]", "lb": 0.90}
+  ],
+  "method": "pso",
+  "iterations": 6,
+  "population": 8,
+  "seed": 1
+}

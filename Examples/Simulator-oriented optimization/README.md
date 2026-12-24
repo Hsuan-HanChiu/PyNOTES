@@ -19,35 +19,30 @@ from Pynotes.Aspen_commander import link2aspen, TAC_cal, Aspen_saving
 def objective_function(x):
     global filepath
     aspen, filepath = link2aspen('YourAspenFile.apw')
-    var_input(x, aspen)
-    status = get_status()
-    if status == 0:
-        obj = TAC_cal(aspen) # Self-deifined objective please use Cal_obj function
-        obj = [obj, status]
-    else:
-        obj = [10e7, status]
+    try:
+        var_input(x, aspen)
+        if get_status(aspen) == 0:
+            return TAC_cal(aspen) # Self-deifined objective please use Cal_obj function
+        return 10e7
+    finally: # Otherwise every run leaves an Aspen Plus open
         aspen.close()
         aspen.quit()
         time.sleep(0.5)
-        aspen, filepath = link2aspen('YourAspenFile.apw')
-    return obj
 ```
 For simulator-base optimization with self-defined objective function.
 ```python
 def objective_function(x):
     global filepath
     aspen, filepath = link2aspen('YourAspenFile.apw')
-    var_input(x, aspen)
-    status = get_status()
-    if status == 0:
-        obj = Cal_obj(aspen)
-    else:
-        obj = 10e7
+    try:
+        var_input(x, aspen)
+        if get_status(aspen) == 0:
+            return Cal_obj(aspen)
+        return 10e7
+    finally:
         aspen.close()
         aspen.quit()
         time.sleep(0.5)
-        aspen, filepath = link2aspen('YourAspenFile.apw')
-    return obj
 ```
 Use the get_status() in setting.py to check the status of simulator.
 

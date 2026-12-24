@@ -1,0 +1,13 @@
+{
+  "model": "flash_model.py",
+  "variables": [
+    {"path": "fs.H101.outlet.temperature[0]", "lb": 366, "ub": 371, "decimal": 2}
+  ],
+  "objective": [
+    "TAC",
+    {"function": "benzene_in_vapour", "sense": "max"}
+  ],
+  "method": "nsga2",
+  "iterations": 5,
+  "population": 10
+}

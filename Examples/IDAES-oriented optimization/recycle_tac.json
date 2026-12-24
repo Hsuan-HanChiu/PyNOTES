@@ -1,0 +1,15 @@
+{
+  "model": "recycle_model.py",
+  "variables": [
+    {"path": "fs.H101.outlet.temperature[0]", "lb": 364, "ub": 371, "decimal": 2},
+    {"path": "fs.S101.split_fraction[0,recycle]", "lb": 0.05, "ub": 0.9, "decimal": 3}
+  ],
+  "objective": "TAC",
+  "constraints": [
+    {"path": "fs.C101.outlet.flow_mol[0]", "lb": 20},
+    {"path": "fs.C101.outlet.mole_frac_comp[0,benzene]", "lb": 0.65}
+  ],
+  "method": "pso",
+  "iterations": 8,
+  "population": 10
+}
