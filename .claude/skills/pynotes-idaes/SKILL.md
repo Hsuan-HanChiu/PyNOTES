@@ -100,8 +100,8 @@ influence each other.
 
 - "degrees of freedom": compare `inputs` with what the unit needs; fix or free variables
   in `build`.
-- `infeasible` or `maxIterations`: go to the point in smaller steps, or improve the start
-  values in `build`. A failed run puts the previous values back.
+- `infeasible` or `maxIterations`: `run` has already tried 5 and 20 smaller steps from the
+  start point. Check that the point is possible, or improve the start values in `build`. A failed run puts the previous values back.
 - `temperature cross with the utility` or `no cooling utility`: outside the utilities of
   `Economics.py` (steam up to 254 degC, propylene down to -46 degC).
 - IPOPT saying `optimal` only means the equations hold. Check that the numbers make sense

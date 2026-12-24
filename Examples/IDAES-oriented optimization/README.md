@@ -11,6 +11,7 @@ idaes get-extensions        # IPOPT
 |---|---|
 | `flash_model.py` | Heater and flash, benzene/toluene |
 | `flash_pareto.json` | NSGA-II: TAC against benzene in the vapour |
+| `recycle_model.py`, `recycle_tac.json` | A recycle: first guess, mixer pressure, PSO on TAC |
 | `column_model.py` | Tray column; trays and feed tray are arguments of `build` |
 | `column_tac.json` | PSO on TAC with four variables, like the Aspen Plus example |
 | `column_duty_ipopt.json` | IPOPT: least reboiler duty at 90 % purity |

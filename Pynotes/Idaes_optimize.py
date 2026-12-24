@@ -348,7 +348,7 @@ def optimize_idaes(model, variables, objective="TAC", constraints=(), method="ps
         result["best"] = point(best)
         result["at_bound"] = [
             name for name, x, lb, ub in zip(problem.names, best["x"], problem.lb, problem.ub)
-            if min(x - lb, ub - x) <= 1e-6 * (ub - lb)]
+            if min(x - lb, ub - x) <= 1e-4 * (ub - lb)]
         if problem.apply(best["x"]) != 0:
             raise IdaesLinkError(f"The best point did not converge again: {model.message}")
         result["constraints"] = {

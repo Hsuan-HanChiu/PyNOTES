@@ -124,6 +124,22 @@ def test_failed_run_reports_1_and_keeps_start(flash):
     assert flash.run() == 0
 
 
+def test_recycle_converges_over_the_whole_range():
+    """From the start point IPOPT cannot reach some of these in one jump."""
+    model = link2idaes(os.path.join(EXAMPLES, "recycle_model.py"))
+    for temperature in (364, 365.4, 369.5, 371):
+        for split in (0.05, 0.4, 0.8, 0.9):
+            model.reset()
+            model.set("fs.H101.outlet.temperature[0]", temperature)
+            model.set("fs.S101.split_fraction[0,recycle]", split)
+            assert model.run() == 0, (temperature, split, model.message)
+            assert model.get("fs.H101.outlet.temperature[0]") == temperature
+            benzene = sum(
+                model.get(f"{port}.flow_mol[0]") * model.get(f"{port}.mole_frac_comp[0,benzene]")
+                for port in ("fs.C101.outlet", "fs.S101.purge"))
+            assert benzene == pytest.approx(24, rel=1e-5)
+
+
 # -- economics --------------------------------------------------------------------
 def test_heating_agrees_with_economics():
     """Heating works in Economics.exchanger, so both must agree there."""

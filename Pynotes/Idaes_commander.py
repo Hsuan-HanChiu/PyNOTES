@@ -217,8 +217,44 @@ class IdaesModel:
 
     # -- solving --------------------------------------------------------------
     def run(self):
-        """Solve the flowsheet. Returns 0 when converged and 1 when not, as for Aspen."""
+        """Solve the flowsheet. Returns 0 when converged and 1 when not, as for Aspen.
+
+        If the solver cannot jump to the new inputs, they are changed in steps from the
+        stored start point, which often helps with recycles.
+        """
         start = self._snapshot()
+        if self._solve() == 0:
+            return self.status
+        first_message = self.message
+        for steps in (5, 20):
+            self._restore(start)
+            if self._solve_in_steps(steps) == 0:
+                self.message += f" (inputs changed in {steps} steps)"
+                return self.status
+        # Do not leave a half-converged point behind as the next start point.
+        self._restore(start)
+        self.message = first_message
+        log.info("IDAES run failed: %s", self.message)
+        return self.status
+
+    def _solve_in_steps(self, steps):
+        """Move the inputs from the stored start point to their present values."""
+        moves = [(var, old, var.value) for var, old, fixed in self._base
+                 if fixed and var.fixed and var.value != old]
+        same_inputs = all(var.fixed == fixed for var, _, fixed in self._base)
+        if not moves or not same_inputs or any(old is None for _, old, _ in moves):
+            return self.status
+        self.reset()
+        for step in range(1, steps + 1):
+            for var, old, new in moves:
+                var.set_value(new if step == steps else old + (new - old) * step / steps,
+                              skip_validation=True)
+            if self._solve() != 0:
+                break
+        return self.status
+
+    def _solve(self):
+        """One call of IPOPT from the present values."""
         self.status = 1
         dof = degrees_of_freedom(self.m)
         if dof != 0:
@@ -234,10 +270,6 @@ class IdaesModel:
                 self.status = 0
         except (ValueError, RuntimeError, ArithmeticError) as err:
             self.message = f"{type(err).__name__}: {err}"
-        if self.status != 0:
-            # Do not leave a half-converged point behind as the next start point.
-            self._restore(start)
-            log.info("IDAES run failed: %s", self.message)
         return self.status
 
     # -- looking around -------------------------------------------------------
