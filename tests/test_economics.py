@@ -128,6 +128,21 @@ def test_aspen_tac_with_cooler_and_column(commander):
     assert commander.TAC_cal(aspen) == pytest.approx(operating + capital / 3, abs=0.05)
 
 
+@pytest.mark.parametrize("Ti, To, price", [
+    (30, 90, 4.11), (80, 130, 4.54), (80, 160, 4.77), (80, 200, 5.66),
+    (90, 60, 0.378), (45, 30, 4.43), (10, 0, 7.89), (-20, -30, 13.11),
+])
+def test_same_utility_price_in_exchanger_and_column(Ti, To, price):
+    """Prices of Table 2 in doi:10.1016/j.jtice.2023.105340; NH3 is not in the table."""
+    Q = 1000 if To > Ti else -1000
+    yearly = pytest.approx(1000 * 28.8 * price / 1000, abs=0.01)
+    assert eco.exchanger(Ti, To, Q, 0, CEPCI)[1] == yearly
+    if Q > 0:
+        assert eco.column(1, 20, 82, To, 0, Q, 0, CEPCI)[1] == yearly
+    else:
+        assert eco.column(1, 20, To, 100, Q, 0, 0, CEPCI)[1] == yearly
+
+
 def test_compressor_takes_kW():
     for kW, machines in ((10, 1), (100, 1), (2000, 1), (7000, 3)):
         size = max(kW / machines, 18)
@@ -136,7 +151,7 @@ def test_compressor_takes_kW():
         price = machines * 10 ** (k[0] + k[1] * x + k[2] * x * x) * 2.7 / 1000 * CEPCI / 397
         capital, operating = eco.compressor(kW, CEPCI)
         assert capital == pytest.approx(price, abs=0.01)
-        assert operating == pytest.approx(kW * 28.8 * 18.72 / 1000, abs=0.01)
+        assert operating == pytest.approx(kW * 28.8 * 16.9 / 1000, abs=0.01)
 
 
 def test_pump_by_hand():
@@ -146,13 +161,13 @@ def test_pump_by_hand():
     fp = 10 ** (-0.3935 + 0.3957 * p - 0.00226 * p * p)
     capital, operating = eco.pump(50, 40, CEPCI)
     assert capital == pytest.approx(price * (1.89 + 1.35 * 1.6 * fp) / 1000 * CEPCI / 397, abs=0.01)
-    assert operating == pytest.approx(50 * 28.8 * 18.72 / 1000, abs=0.01)
+    assert operating == pytest.approx(50 * 28.8 * 16.9 / 1000, abs=0.01)
 
 
 # Utility price in USD/GJ for a reactor at one temperature; steam made is worth
 # its price minus the boiler feed water
 @pytest.mark.parametrize("T, Q, price", [
-    (-30, -100, 13.11), (0, -100, 7.89), (30, -100, 4.77), (40, -100, 4.77),
+    (-30, -100, 13.11), (0, -100, 7.89), (30, -100, 4.43), (40, -100, 4.43),
     (60, -100, 0.378), (120, -100, 0.378),
     (150, -100, -(4.11 - 1.523 / 2203.04 * 1000)),
     (180, -100, -(4.54 - 1.523 / 2081.86 * 1000)),
@@ -207,7 +222,7 @@ def test_aspen_tac_contains_flash_duty_pump_and_reactors(commander, caplog):
     pump = eco.pump(50, 40, CEPCI)[0]
     tubes = math.pi / 4 * 0.05**2 * 5 * 1000 * 2         # getvar_reactor doubles it
     plug = eco.reactor(tubes, 0.05, 90, 80, 2, -100, 1, "PFR", CEPCI)[0]
-    operating = 28.8 * (300 * 2.52 + 50 * 18.72 + 100 * 0.378) / 1000
+    operating = 28.8 * (300 * 4.11 + 50 * 16.9 + 100 * 0.378) / 1000
     without_batch = operating + (flash + pump + plug) / 3
 
     commander._reported.clear()

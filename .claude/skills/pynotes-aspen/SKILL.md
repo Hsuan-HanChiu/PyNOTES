@@ -25,6 +25,7 @@ real Aspen Plus. Ask the user before changing these files.
 - `TAC_cal` logs an error for each block it leaves out. Tell the user which ones. An `RBatch`
   block needs `TAC_cal(aspen, batch={"B1": (r_time, liq_hold)})`.
 - A TAC from before December 2026 is not comparable: coolers, condensers, compressors, pumps,
-  reactors and `Flash2` duties were wrong or missing.
+  reactors and `Flash2` duties were wrong or missing, and some utility prices changed.
+- Utility prices are the constants at the top of `Economics.py`, with their source.
 - A whole-number variable with a range of 2 or less never moves in PSO.
 - `Fuzzy.py` and `Pareto_plot.py` run on import; edit and run them as scripts.

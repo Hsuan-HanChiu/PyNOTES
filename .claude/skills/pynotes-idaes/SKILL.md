@@ -77,7 +77,7 @@ choose reflux and boilup in each. In that example it found 299 kUSD/year, while 
 - `pso`, `sa`, `bo` and `nsga2` do not prove an optimum. Repeat with another `seed`, or
   compare with `ipopt` on a related smooth objective, before calling a point the best.
 - `history.csv` has every run in real units. `algorithm_log*` is scaled to 0..1; ignore it.
-- State the cost basis: 8000 h/year, no raw material or product value in TAC, and the
+- State the cost basis: 8000 h/year, utility prices from the top of `Economics.py`, no raw material or product value in TAC, and the
   assumptions listed in `notes` (such as liquid density or column diameter).
 
 ## From Python

@@ -258,7 +258,7 @@ def test_compressor_from_flowsheet():
     unit = ieco.cost_report(model)["units"]["fs.C"]
     kW = 100 * (model.get("fs.C.outlet.enth_mol[0]") - model.get("fs.C.inlet.enth_mol[0]")) / 1000
     assert unit["size"]["work_kW"] == pytest.approx(kW, rel=1e-5)
-    assert unit["operating"] == pytest.approx(kW * 3600 * 8000 / 1e6 * 18.72 / 1000, abs=0.02)
+    assert unit["operating"] == pytest.approx(kW * 3600 * 8000 / 1e6 * 16.9 / 1000, abs=0.02)
 
 
 def test_compressor_power_is_in_kW():
@@ -276,8 +276,8 @@ def test_compressor_power_is_in_kW():
         assert size["machines"] == machines
         assert capital == pytest.approx(
             machines * purchase * 2.7 / 1000 * CEPCI / 397, abs=0.05)
-        # kW * s/year -> GJ/year, 18.72 USD/GJ
-        assert operating == pytest.approx(kW * 3600 * 8000 / 1e6 * 18.72 / 1000, abs=0.05)
+        # kW * s/year -> GJ/year, 16.9 USD/GJ
+        assert operating == pytest.approx(kW * 3600 * 8000 / 1e6 * 16.9 / 1000, abs=0.05)
 
 
 def test_cstr_and_heat_exchanger():
