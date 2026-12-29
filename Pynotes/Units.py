@@ -1,22 +1,35 @@
-"""Units of PyNOTES, and the only place that knows how Aspen Plus numbers its units.
+"""Units of PyNOTES, for Aspen Plus and IDAES.
 
 Every value is read from the simulator in the units below, which are the units that
-Economics.py asks for. The unit set of the Aspen Plus file then makes no difference.
+Economics.py asks for. The unit set of the Aspen Plus file, or the units of the variables
+of an IDAES model, then make no difference.
 
     temperature degC, pressure barg, duty and power kW, length m, area m2,
     volume m3, volume flow m3/s, money kUSD and kUSD/year
 
-Idaes_commander.to_units does the same for IDAES.
+Units.read reads from Aspen Plus, Idaes_commander.to_units from IDAES; both take the
+constants below. This is the only file that knows how Aspen Plus numbers its units.
 """
 
-# (row, column) of the Aspen Plus unit table, for ValueForUnit
-AREA_M2 = (1, 1)
-VOLUME_FLOW_M3_S = (12, 1)
-POWER_KW = (13, 14)
-LENGTH_M = (17, 1)
-PRESSURE_BARG = (20, 15)
-TEMPERATURE_C = (22, 4)
-VOLUME_M3 = (27, 1)
+ATM_BAR = 1.01325     # 0 barg
+ZERO_C_K = 273.15     # 0 degC
+
+
+class Unit(tuple):
+    """(row, column) of the Aspen Plus unit table, for ValueForUnit; .name is for IDAES."""
+    def __new__(cls, row, column, name):
+        unit = super().__new__(cls, (row, column))
+        unit.name = name
+        return unit
+
+
+AREA_M2 = Unit(1, 1, "m^2")
+VOLUME_FLOW_M3_S = Unit(12, 1, "m^3/s")
+POWER_KW = Unit(13, 14, "kW")
+LENGTH_M = Unit(17, 1, "m")
+PRESSURE_BARG = Unit(20, 15, "barg")
+TEMPERATURE_C = Unit(22, 4, "degC")
+VOLUME_M3 = Unit(27, 1, "m^3")
 
 
 class ReadError(Exception):
@@ -45,8 +58,8 @@ def read(aspen, path, unit=None):
 
 # The same value in a second unit, and how the two are related
 _CHECKS = {
-    "temperature": (TEMPERATURE_C, "degC", (22, 1), "K", lambda C: C + 273.15),
-    "pressure": (PRESSURE_BARG, "barg", (20, 1), "Pa", lambda barg: (barg + 1.01325) * 1e5),
+    "temperature": (TEMPERATURE_C, "degC", (22, 1), "K", lambda C: C + ZERO_C_K),
+    "pressure": (PRESSURE_BARG, "barg", (20, 1), "Pa", lambda barg: (barg + ATM_BAR) * 1e5),
     "volume flow": (VOLUME_FLOW_M3_S, "m3/s", (12, 7), "m3/h", lambda flow: flow * 3600),
     "duty": (POWER_KW, "kW", (13, 1), "W", lambda kW: kW * 1000),
 }

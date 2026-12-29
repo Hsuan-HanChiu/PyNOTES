@@ -72,7 +72,7 @@ def test_options_reach_the_totals(commander):
 
 
 @pytest.mark.parametrize("blocks, values, name, text", [
-    ({"H": "Heater"}, heater("H", 20, 260, 500.0), "H", "temperature cross"),
+    ({"H": "Heater"}, heater("H", 20, 260, 500.0), "H", "no utility"),
     ({"H": "Heater"}, heater("H", 0, -60, -500.0), "H", "no utility"),
     ({"F": "Flash2"}, flash(300.0, 50, 300), "F", "no utility"),
     ({"C": "RadFrac"}, column(1.3, BOTTOM_TEMP=280.0), "C", "no utility"),

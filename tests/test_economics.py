@@ -67,6 +67,27 @@ def test_condenser_is_priced_by_its_own_area(duty):
     assert price == pytest.approx(exchanger_price(area), abs=0.02)
 
 
+def test_heating_hotter_than_steam_is_a_penalty():
+    rng = random.Random()
+    for _ in range(200):
+        Ti, To, Q = rng.uniform(0, 300), rng.uniform(0, 300), rng.uniform(1, 5000)
+        steam = 254 if To > 174 else 184 if To > 150 else 160 if To > 110 else 120
+        capital, operating = eco.exchanger(Ti, To, Q, 0, CEPCI)
+        assert math.isfinite(capital)
+        assert (operating == 10**8) == (max(Ti, To) >= steam), (Ti, To, Q)
+        if max(Ti, To) < steam:
+            area = Q / 0.568 / ((To - Ti) / math.log((steam - Ti) / (steam - To)))
+            # Below 1 m2 the price is outside the correlation, but still a number
+            assert capital == pytest.approx(exchanger_price(area), abs=0.01, rel=1e-6)
+
+
+def test_optimization_goes_on_past_a_heater_that_is_too_hot(commander):
+    from test_aspen_reader import build, heater
+
+    aspen = build({"H": "Heater"}, heater("H", 20, 260, 500.0))
+    assert 10**8 <= commander.TAC_cal(aspen) < 1.1 * 10**8
+
+
 class Node:
     def __init__(self, value=None, name="", kind=None, children=()):
         self.value = self.Value = value

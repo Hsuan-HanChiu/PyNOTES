@@ -515,7 +515,11 @@ def exchanger(Ti, To, Q, P, CEPCI):
             OPER = 10^8
         A = abs(A) # Q is negative for cooling, the area is not
     else:
-        if To > 174:
+        steam = 254 if To > 174 else 184 if To > 150 else 160 if To > 110 else 120
+        if Q > 0 and max(Ti, To) >= steam:
+            A = 10**4
+            OPER = 10**8 # Hotter than the steam
+        elif To > 174:
             Tlm = ((254-To)-(254-Ti))/np.log((254-To)/(254-Ti))
             OPER = Q*3600*8000*STEAM_254/10**9
             A = Q/0.568/Tlm

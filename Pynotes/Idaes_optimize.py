@@ -17,7 +17,7 @@ import sys
 import numpy as np
 from pyomo.environ import Block, Constraint, Objective, maximize, minimize, value
 
-from .Idaes_commander import IdaesLinkError, Idaes_saving, parse_units, to_units
+from .Idaes_commander import IdaesLinkError, Idaes_saving, from_units, to_units
 from .Idaes_economics import CostingError, cost_report
 
 METHODS = ("pso", "sa", "bo", "nsga2", "ipopt")
@@ -238,7 +238,7 @@ def _ipopt(problem):
             component = model.find(c["path"])
             for j, key in enumerate(("lb", "ub")):
                 if key in c:
-                    limit = _to_model_units(c[key], c.get("units"), component)
+                    limit = from_units(c[key], c.get("units"), component)
                     extra.limits[2 * i + j] = (
                         component >= limit if key == "lb" else component <= limit)
         expression = (model.find(objective["name"]) if objective["kind"] == "path"
@@ -265,17 +265,6 @@ def _ipopt(problem):
             var.setub(ub)
             var.fix()
         model.reset()
-
-
-def _to_model_units(number, units, component):
-    from pyomo.environ import units as pyunits
-
-    if units is None:
-        return number
-    own = pyunits.get_units(component)
-    if units in ("degC", "C"):
-        return pyunits.convert_value(number + 273.15, pyunits.K, own)
-    return pyunits.convert_value(number, parse_units(units), own)
 
 
 def optimize_idaes(model, variables, objective="TAC", constraints=(), method="pso",

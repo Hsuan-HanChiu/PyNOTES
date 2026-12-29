@@ -25,6 +25,7 @@ from idaes.models_extra.column_models.tray_column import TrayColumnData
 
 from . import Economics as eco
 from . import Report
+from . import Units as units
 from .Idaes_commander import to_units
 
 log = logging.getLogger(__name__)
@@ -50,15 +51,15 @@ class CostingError(Exception):
 
 # -- process data in the units of Economics.py ---------------------------------
 def _degC(state):
-    return to_units(state.temperature, "degC")
+    return to_units(state.temperature, units.TEMPERATURE_C)
 
 
 def _barg(state):
-    return to_units(state.pressure, pyunits.bar) - 1.01325
+    return to_units(state.pressure, units.PRESSURE_BARG)
 
 
 def _kW(var):
-    return to_units(var, pyunits.kW)
+    return to_units(var, units.POWER_KW)
 
 
 def _built(state, name):
@@ -194,7 +195,7 @@ def _cost_flash(unit, t, o, notes):
 
 
 def _cost_heat_exchanger(unit, t, o, notes):
-    area = to_units(unit.area, pyunits.m**2)
+    area = to_units(unit.area, units.AREA_M2)
     sides = (unit.hot_side, unit.cold_side)
     P = max(_barg(s) for side in sides for s in (side.properties_in[t], side.properties_out[t]))
     return _hx_capital(area, P, o["CEPCI"], notes), 0.0, {"area_m2": area}
@@ -202,7 +203,7 @@ def _cost_heat_exchanger(unit, t, o, notes):
 
 def _cost_cstr(unit, t, o, notes):
     _, outlet = _cv_ends(unit, t)
-    count, V = _volumes(to_units(unit.volume[t], pyunits.m**3), 35)
+    count, V = _volumes(to_units(unit.volume[t], units.VOLUME_M3), 35)
     D = (V * 2 / np.pi) ** (1 / 3)
     Q = _kW(unit.heat_duty[t]) if unit.component("heat_duty") is not None else 0.0
     T = _degC(outlet)

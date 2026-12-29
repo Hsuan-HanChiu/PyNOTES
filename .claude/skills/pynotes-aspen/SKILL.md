@@ -50,6 +50,4 @@ real Aspen Plus. Ask the user before changing these files.
   reactors and `Flash2` duties were wrong or missing, and some utility prices changed.
 - Utility prices are the constants at the top of `Economics.py`, with their source.
 - A whole-number variable with a range of 2 or less never moves in PSO.
-- `TAC_cal` stops with `UnboundLocalError` if a `Heater` crosses temperature with its utility,
-  such as heating from 20 to 260 degC. `cost_report` gives an error for that block.
 - `Fuzzy.py` and `Pareto_plot.py` run on import; edit and run them as scripts.

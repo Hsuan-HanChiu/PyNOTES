@@ -28,7 +28,13 @@ from idaes.core import FlowsheetBlockData, UnitModelBlockData
 from idaes.core.solvers import get_solver
 from idaes.core.util.model_statistics import degrees_of_freedom
 
+from .Units import ATM_BAR, ZERO_C_K, Unit
+
 log = logging.getLogger(__name__)
+
+# Units with a zero of their own: the unit with the same step, and its value at that zero
+_SHIFTED = {"degC": (pyunits.K, ZERO_C_K), "C": (pyunits.K, ZERO_C_K),
+            "barg": (pyunits.bar, ATM_BAR)}
 
 
 class IdaesLinkError(Exception):
@@ -53,7 +59,7 @@ def load_module(filepath):
 
 
 def parse_units(text):
-    """Turn 'kW', 'kmol/hr' or 'J/mol/K' into Pyomo units. 'degC' is handled by callers."""
+    """Turn 'kW', 'kmol/hr' or 'J/mol/K' into Pyomo units. 'degC' and 'barg' are for _unit."""
     tokens = re.split(r"([*/])", text.replace(" ", "").replace("**", "^"))
     result, operator = None, "*"
     for token in tokens:
@@ -72,17 +78,34 @@ def parse_units(text):
     return result
 
 
+def _unit(target):
+    """(Pyomo units, shift) of a constant of Units.py, a text or Pyomo units."""
+    if isinstance(target, Unit):
+        target = target.name
+    if not isinstance(target, str):
+        return target, 0
+    return _SHIFTED[target] if target in _SHIFTED else (parse_units(target), 0)
+
+
 def to_units(component, target):
-    """Value of a Pyomo component or expression in the target units (text or Pyomo units)."""
+    """Value of a Pyomo component or expression in the target units.
+
+    target: a constant of Units.py, a text such as 'kW', 'degC' or 'barg', or Pyomo units.
+    'degC' and 'barg' are for a temperature or pressure, not for a difference of two.
+    """
     number = value(component)
     if target is None:
         return number
-    source = pyunits.get_units(component)
-    if isinstance(target, str):
-        if target in ("degC", "C"):
-            return pyunits.convert_value(number, source, pyunits.K) - 273.15
-        target = parse_units(target)
-    return pyunits.convert_value(number, source, target)
+    target, shift = _unit(target)
+    return pyunits.convert_value(number, pyunits.get_units(component), target) - shift
+
+
+def from_units(number, source, component):
+    """The number, given in the source units, in the units of the component."""
+    if source is None:
+        return number
+    source, shift = _unit(source)
+    return pyunits.convert_value(number + shift, source, pyunits.get_units(component))
 
 
 def _index(text):
@@ -207,13 +230,7 @@ class IdaesModel:
                 f"'{path}' is a result (not fixed), so setting it has no effect. "
                 "See the inputs with describe()"
             )
-        if units is not None:
-            own = pyunits.get_units(var)
-            if units in ("degC", "C"):
-                number = pyunits.convert_value(number + 273.15, pyunits.K, own)
-            else:
-                number = pyunits.convert_value(number, parse_units(units), own)
-        var.fix(float(number))
+        var.fix(float(from_units(number, units, var)))
 
     # -- solving --------------------------------------------------------------
     def run(self):
