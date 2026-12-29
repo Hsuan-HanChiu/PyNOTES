@@ -15,6 +15,10 @@ Start from `Examples/Simulator-oriented optimization/` (README and `main4simu.py
 `get_status(aspen)` checks convergence, `TAC_cal(aspen)` gives kUSD/year and
 `Aspen_saving` saves the best case.
 
+`cost_report(aspen)` gives the cost of each block with its sizes, in the same form as for
+IDAES: read `errors` and `uncosted`, and use it for techno-economic analysis (pynotes-tea).
+In an optimization use `TAC_cal`, which adds a penalty of 10^8 where the report gives an error.
+
 `Aspen_reader.read_equipment(aspen)` gives the list of equipment that `TAC_cal` prices, each
 with its sizes and units, and a dictionary of the blocks left out with the reason.
 
@@ -46,4 +50,6 @@ real Aspen Plus. Ask the user before changing these files.
   reactors and `Flash2` duties were wrong or missing, and some utility prices changed.
 - Utility prices are the constants at the top of `Economics.py`, with their source.
 - A whole-number variable with a range of 2 or less never moves in PSO.
+- `TAC_cal` stops with `UnboundLocalError` if a `Heater` crosses temperature with its utility,
+  such as heating from 20 to 260 degC. `cost_report` gives an error for that block.
 - `Fuzzy.py` and `Pareto_plot.py` run on import; edit and run them as scripts.

@@ -2,11 +2,16 @@ import win32com.client as win32
 import os
 try:
     from . import Economics as eco
+    from . import Report
     from .Aspen_reader import read_equipment
+    from .Units import ReadError
 except ImportError: # Run from inside the Pynotes folder
     import Economics as eco
+    import Report
     from Aspen_reader import read_equipment
+    from Units import ReadError
 import logging
+import math
 
 logging.basicConfig(level=logging.ERROR, format='%(asctime)s - %(levelname)s - %(message)s')
 
@@ -86,6 +91,70 @@ def TAC_cal(aspen, batch=None):
         TCC += cap_c
         TOC += oper_c
     return round(TOC + TCC/pby, 2)
+
+def _why_no_price(item, cost):
+    """The reason why the numbers of _price are no real cost, or None."""
+    s = item.size
+    if item.kind == 'exchanger' and s['area_m2'] is None:
+        return "temperature cross between the two process streams"
+    if (item.kind == 'utility exchanger' and s['duty_kW'] < 0 and s['Tout_C'] < -46
+            or max(cost) >= 10**8): # Economics.py marks a missing utility with 10**8
+        return "no utility for this temperature"
+    if item.kind in ('compressor', 'pump') and s['work_kW'] < 0:
+        return f"the {item.kind} delivers work; it is running as a turbine"
+    if not all(math.isfinite(c) for c in cost):
+        return "the correlation gave no finite cost, usually a temperature cross with the utility"
+    return None
+
+def cost_report(aspen, batch=None, CEPCI=821.1, payback=3):
+    """Cost of every block, in the same form as Idaes_economics.cost_report.
+
+    TAC is that of TAC_cal. Where TAC_cal adds a penalty of 10**8 to steer an optimization
+    away, this gives an error and no TAC.
+
+    Args:
+        aspen (String): Your Aspen Plus file, after a run
+        batch (Dict): As in TAC_cal
+        CEPCI (Float): 821.1 for 2022 Sep
+        payback (Float): Years
+
+    Returns:
+        Dict: The report described in Report.py. Report.tea continues from it
+    """
+    report = {"units": {}, "uncosted": {}, "errors": {}}
+    basis = {"CEPCI": CEPCI, "payback": payback}
+    try:
+        equipment, report["uncosted"] = read_equipment(aspen, batch)
+    except ReadError as err:
+        report["errors"]["flowsheet"] = str(err)
+        return Report.finish(report, basis)
+
+    for item in equipment:
+        try:
+            capital, operating = _price(item, CEPCI)
+            reason = _why_no_price(item, (capital, operating))
+        except UnboundLocalError: # Economics.py finds no price for an area that is not a number
+            reason = "temperature cross with the utility"
+        except (ArithmeticError, ValueError) as err:
+            reason = f"{type(err).__name__}: {err}"
+        if reason:
+            report["errors"][item.name] = reason
+            continue
+        size = {k: float(v) for k, v in item.size.items() if k != 'type'}
+        if item.kind == 'compressor':
+            size['machines'] = max(1, int(item.size['work_kW']//3000)+1) # As in eco.compressor
+        # A Flash2 with a duty is two pieces of equipment, a vessel and an exchanger
+        unit = report["units"].setdefault(item.name, {
+            "type": item.block_type, "capital": 0.0, "operating": 0.0,
+            "size": {}, "notes": [], "Nnp": 0})
+        unit["capital"] += float(capital)
+        unit["operating"] += float(operating)
+        unit["size"].update(size)
+        unit["notes"] += item.notes
+        unit["Nnp"] += Report.operated(item.kind, size)
+    for name in report["errors"]: # Such as the vessel of a Flash2 whose duty has no price
+        report["units"].pop(name, None)
+    return Report.finish(report, basis)
 
 def Aspen_saving(cost_t, aspen, best, folder_path, filename, var_input):
     """In order to save Aspen Plus file at the end or during the optimization.

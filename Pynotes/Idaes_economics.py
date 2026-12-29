@@ -24,6 +24,7 @@ from idaes.models.unit_models.pressure_changer import PressureChangerData, Therm
 from idaes.models_extra.column_models.tray_column import TrayColumnData
 
 from . import Economics as eco
+from . import Report
 from .Idaes_commander import to_units
 
 log = logging.getLogger(__name__)
@@ -281,8 +282,7 @@ def cost_report(model, **options):
         options: Any of DEFAULTS (CEPCI, payback, column_diameter, ...)
 
     Returns:
-        Dict: TAC, TCC, TOC, units, notes, uncosted and errors. TAC is None if a unit
-        could not be priced. 'uncosted' lists units that TAC leaves out.
+        Dict: The report described in Report.py, the same as for Aspen Plus
     """
     unknown = set(options) - set(DEFAULTS)
     if unknown:
@@ -298,25 +298,26 @@ def cost_report(model, **options):
             continue
         try:
             if isinstance(unit, TrayColumnData):
-                result = _cost_column(unit, t, o, notes)
+                result, sort = _cost_column(unit, t, o, notes), "column"
             elif isinstance(unit, FlashData):
-                result = _cost_flash(unit, t, o, notes)
+                result, sort = _cost_flash(unit, t, o, notes), "vessel"
             elif isinstance(unit, (HeatExchangerData, HeatExchangerNTUData)):
-                result = _cost_heat_exchanger(unit, t, o, notes)
+                result, sort = _cost_heat_exchanger(unit, t, o, notes), "exchanger"
             elif isinstance(unit, HeaterData):
-                result = _cost_heater(unit, t, o, notes)
+                result, sort = _cost_heater(unit, t, o, notes), "utility exchanger"
             elif isinstance(unit, CSTRData):
-                result = _cost_cstr(unit, t, o, notes)
+                result, sort = _cost_cstr(unit, t, o, notes), "reactor"
             elif isinstance(unit, PressureChangerData) and unit.config.compressor:
                 pump = unit.config.thermodynamic_assumption == ThermodynamicAssumption.pump
                 result = (_cost_pump if pump else _cost_compressor)(unit, t, o, notes)
+                sort = "pump" if pump else "compressor"
             else:
                 result = None
                 report["uncosted"][name] = f"Economics.py has no correlation for {kind}"
                 cv = unit.component("control_volume")
                 if (unit.component("heat_duty") is not None
                         and cv is not None and hasattr(cv, "properties_in")):
-                    result = _cost_heater(unit, t, o, notes)
+                    result, sort = _cost_heater(unit, t, o, notes), "utility exchanger"
                     report["uncosted"][name] += "; only its heating or cooling is priced"
             if result is None:
                 continue
@@ -329,14 +330,11 @@ def cost_report(model, **options):
         report["units"][name] = {
             "type": kind, "capital": float(capital), "operating": float(operating),
             "size": {k: float(v) for k, v in data.items()}, "notes": notes,
+            # A heater, or the heater of a flash vessel, only counts if it has a duty
+            "Nnp": (int(abs(data.get("duty_kW", 0)) > 1e-6)
+                    if sort in ("vessel", "utility exchanger") else Report.operated(sort, data)),
         }
-    report["TCC"] = sum(u["capital"] for u in report["units"].values())
-    report["TOC"] = sum(u["operating"] for u in report["units"].values())
-    report["TAC"] = (
-        None if report["errors"] else round(report["TOC"] + report["TCC"] / o["payback"], 2)
-    )
-    report["basis"] = {**o, "money": "kUSD and kUSD/year"}
-    return report
+    return Report.finish(report, o)
 
 
 def TAC_cal(model, **options):
