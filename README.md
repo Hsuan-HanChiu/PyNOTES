@@ -26,9 +26,14 @@ idaes get-extensions
 | Optimization | your script with Pso.py, SA.py, ... | Idaes_optimize.py, same algorithms plus IPOPT |
 | Example | Examples/Simulator-oriented optimization | Examples/IDAES-oriented optimization |
 
+## Design from a case file
+One JSON file with the names of Aspen Plus (RADFRAC, FLASH2, HEATX, RPLUG, ...) is solved with
+IDAES, costed, optimized and written as an Aspen Plus input file: `python -m Pynotes.Design --help`
+and `Examples/Case files`. The Aspen Plus part has not been tried on a real Aspen Plus yet.
+
 ## Agent skills
-`.claude/skills/` has instructions for coding agents such as Claude Code: `pynotes-idaes`,
-`pynotes-aspen` and `pynotes-tea`. The agent uses `python -m Pynotes.Idaes_cli`, which prints JSON.
+`.claude/skills/` has instructions for coding agents such as Claude Code: `pynotes-design` (start
+here for a new process), `pynotes-idaes`, `pynotes-aspen` and `pynotes-tea`. The agent uses `python -m Pynotes.Idaes_cli`, which prints JSON.
 
 ## Acknwoledge
 The primary developer is Hsuan-Han Chiu with support from the following contributors.

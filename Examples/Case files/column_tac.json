@@ -1,0 +1,9 @@
+{
+  "case": "column.json",
+  "variables": [
+    {"input": "T1.NSTAGE", "lb": 18, "ub": 34, "decimal": 0},
+    {"input": "T1.FEED-STAGE", "lb": 8, "ub": 16, "decimal": 0}
+  ],
+  "objective": "TAC",
+  "method": "pso", "iterations": 3, "population": 5, "seed": 1
+}

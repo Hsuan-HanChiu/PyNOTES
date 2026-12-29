@@ -1,0 +1,16 @@
+{
+  "TITLE": "Flash with recycle of a part of the liquid",
+  "COMPONENTS": ["benzene", "toluene"],
+  "PROPERTIES": "IDEAL",
+  "STREAMS": {
+    "FEED": {"TEMP": 25, "PRES": 1.3, "MOLE-FLOW": 100, "MOLE-FRAC": {"benzene": 0.5, "toluene": 0.5}},
+    "R": {"TEMP": 100, "PRES": 1.3, "MOLE-FLOW": 40, "MOLE-FRAC": {"benzene": 0.35, "toluene": 0.65}}
+  },
+  "BLOCKS": {
+    "P1": {"TYPE": "PUMP", "IN": "R", "OUT": "R2", "PRES": 1.5},
+    "M1": {"TYPE": "MIXER", "IN": ["FEED", "R2"], "OUT": "S1"},
+    "H1": {"TYPE": "HEATER", "IN": "S1", "OUT": "S2", "TEMP": 104, "DP": 0.1},
+    "F1": {"TYPE": "FLASH2", "IN": "S2", "OUT": {"V": "V", "L": "L"}, "DUTY": 0, "DP": 0.0},
+    "SP1": {"TYPE": "FSPLIT", "IN": "L", "OUT": ["R", "PURGE"], "FRAC": {"R": 0.6}}
+  }
+}

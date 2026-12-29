@@ -21,6 +21,6 @@ setup(
                       "scipy", 
                       "matplotlib",
                       "numpy_financial"],
-    extras_require={"idaes": ["idaes-pse>=2.13"],
+    extras_require={"idaes": ["idaes-pse>=2.13", "chemicals>=1.5"],
                     "test": ["pytest"]},
 )

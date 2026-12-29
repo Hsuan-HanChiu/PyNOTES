@@ -20,6 +20,7 @@ from idaes.models.unit_models.flash import FlashData
 from idaes.models.unit_models.heat_exchanger import HeatExchangerData
 from idaes.models.unit_models.heat_exchanger_ntu import HeatExchangerNTUData
 from idaes.models.unit_models.heater import HeaterData
+from idaes.models.unit_models.plug_flow_reactor import PFRData
 from idaes.models.unit_models.pressure_changer import PressureChangerData, ThermodynamicAssumption
 from idaes.models_extra.column_models.tray_column import TrayColumnData
 
@@ -213,6 +214,31 @@ def _cost_cstr(unit, t, o, notes):
     return vessel, op, {"volume_m3": V, "vessels": count, "duty_kW": Q}
 
 
+def _cost_pfr(unit, t, o, notes):
+    """One vessel, as for RPLUG of Aspen Plus. The duty is DUTY of a case (Idaes_case.py)."""
+    cv = unit.control_volume
+    first, last = (cv.properties[t, x] for x in (cv.length_domain.first(),
+                                                 cv.length_domain.last()))
+    V = to_units(unit.volume, pyunits.m**3)
+    D = math.sqrt(4 * V / to_units(unit.length, pyunits.m) / np.pi)
+    if unit.config.has_heat_transfer:
+        if unit.component("DUTY") is None:
+            raise CostingError("the duty of this PFR is not known")
+        Q = _kW(unit.DUTY)
+    else:
+        Q = 0.0
+    if abs(Q) < 1e-6:
+        Q = 0.0
+    Ti, T = _degC(first), _degC(last)
+    if (Q > 0 and T >= 254) or (Q < 0 and T < -46):
+        raise CostingError(f"no utility for a reactor at {T:.0f} degC")
+    if Q:
+        notes.append("the duty is priced at the temperature of the outlet")
+        Ti = T
+    vessel, op = eco.reactor(V, D, Ti, T, _barg(last), Q, 1, "PFR", o["CEPCI"])
+    return vessel, op, {"volume_m3": V, "diameter_m": D, "vessels": 1, "duty_kW": Q}
+
+
 def _cost_compressor(unit, t, o, notes):
     W = _kW(unit.work_mechanical[t])
     if W < 0:
@@ -308,6 +334,8 @@ def cost_report(model, **options):
                 result, sort = _cost_heater(unit, t, o, notes), "utility exchanger"
             elif isinstance(unit, CSTRData):
                 result, sort = _cost_cstr(unit, t, o, notes), "reactor"
+            elif isinstance(unit, PFRData):
+                result, sort = _cost_pfr(unit, t, o, notes), "reactor"
             elif isinstance(unit, PressureChangerData) and unit.config.compressor:
                 pump = unit.config.thermodynamic_assumption == ThermodynamicAssumption.pump
                 result = (_cost_pump if pump else _cost_compressor)(unit, t, o, notes)
