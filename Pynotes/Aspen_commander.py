@@ -1,12 +1,11 @@
 import win32com.client as win32 
 import os
 try:
-    from . import Get_variable as apvar
     from . import Economics as eco
+    from .Aspen_reader import read_equipment
 except ImportError: # Run from inside the Pynotes folder
-    import Get_variable as apvar
     import Economics as eco
-import numpy as np
+    from Aspen_reader import read_equipment
 import logging
 
 logging.basicConfig(level=logging.ERROR, format='%(asctime)s - %(levelname)s - %(message)s')
@@ -19,16 +18,43 @@ def link2aspen(Aspen_file, Visible=0, SuppressDialogs=1, Dispatch=37):
     aspen.SuppressDialogs = 1
     return aspen, filepath
 
-# Blocks that TAC_cal prices, and blocks that cost nothing by themselves
-PRICED = ['RADFRAC', 'FLASH2', 'HEATER', 'RCSTR', 'RPLUG', 'RBATCH', 'HEATX', 'COMPR', 'PUMP']
-FREE = ['MIXER', 'FSPLIT', 'VALVE', 'MULT', 'DUPL']
 _reported = set()
 
-def _left_out(bname, reason):
-    """Say once per block that the TAC does not contain it."""
-    if bname not in _reported:
-        _reported.add(bname)
-        logging.error(f"TAC does not contain block '{bname}': {reason}")
+def _report(name, message):
+    """Log once per block, not at every run of an optimization."""
+    if (name, message) not in _reported:
+        _reported.add((name, message))
+        logging.error(message)
+
+def _price(item, CEPCI):
+    """[Capital cost (kUSD), Operating cost (kUSD/year)] of one Equipment, by Economics.py."""
+    s = item.size
+    if item.kind == 'column':
+        # A column without reboiler needs no steam, however hot its bottom is
+        Tb = s['Tbottom_C'] if s['reboiler_kW'] != 0 else min(s['Tbottom_C'], 100)
+        return eco.column(s['diameter_m'], s['trays'], s['Ttop_C'], Tb,
+                          s['condenser_kW'], s['reboiler_kW'], s['pressure_barg'], CEPCI)
+    if item.kind == 'vessel':
+        return eco.flash(s['volume_m3'], s['diameter_m'], s['pressure_barg'], s['count'], CEPCI)
+    if item.kind == 'utility exchanger':
+        Ti, To, Q = s['Tin_C'], s['Tout_C'], s['duty_kW']
+        if item.block_type == 'FLASH2' and ((Q > 0 and To >= 254) or (Q < 0 and To < -46)):
+            _report(item.name, f"No utility for the duty of flash '{item.name}'")
+            return [0, 10**8] # Same penalty as in eco.column
+        return eco.exchanger(Ti, To, Q, s['pressure_barg'], CEPCI)
+    if item.kind == 'exchanger':
+        if s['area_m2'] is None:
+            _report(item.name, f"Temperature cross in the heat exchanger '{item.name}'")
+            return [0, 10**8]
+        return eco.heatx(s['area_m2'], s['pressure_barg'], CEPCI)
+    if item.kind == 'reactor':
+        return eco.reactor(s['volume_m3'], s['diameter_m'], s['Tin_C'], s['Tout_C'],
+                           s['pressure_barg'], s['duty_kW'], s['count'], s['type'], CEPCI)
+    if item.kind == 'compressor':
+        return eco.compressor(s['work_kW'], CEPCI)
+    if item.kind == 'pump':
+        return eco.pump(s['work_kW'], s['pressure_barg'], CEPCI)
+    raise ValueError(f"No price for equipment of kind '{item.kind}'")
 
 def TAC_cal(aspen, batch=None):
     """Auto calculation of economic. Designed by Shiau-Jeng Shen.
@@ -41,111 +67,25 @@ def TAC_cal(aspen, batch=None):
 
     Returns:
         Float: Total annual cost with specific PBY and CEPCI
+
+    Raises:
+        Units.ReadError: A result is missing, for example because the run failed
     """
     CEPCI = 821.1 # 2022 SEP
     pby = 3
 
-    capital_cost_dict = {}
-    ope_cost_dict = {}
-    
-    # Calculate Capital Cost of Distillation Tower
-    for bname in [item.name for item in aspen.Tree.FindNode(r'\Data\Blocks').Elements if item.AttributeValue(6)=='RadFrac']:
+    equipment, left_out = read_equipment(aspen, batch)
+    for name, reason in left_out.items():
+        _report(name, f"TAC does not contain block '{name}': {reason}")
 
-        node = aspen.Application.Tree.FindNode(fr"\Data\Blocks\{bname}\Subobjects\Column Internals\INT-1\Subobjects\Sections\CS-1\Input\CA_DIAM\INT-1\CS-1")
-        if node is None:
-            logging.error(f"Default column diameter is used. '{bname}' needs to set the column internal specification")
-            D = 0.68  # Assign default value or handle as needed
-        else:
-            D = node.Value
-        
-        V, NT, Tt, Tb, Qc, Qr, P = apvar.getvar_column(D, bname, aspen)
-        cap_c, oper_c = eco.column(D, NT, Tt, Tb, Qc, Qr, P, CEPCI)
-        capital_cost_dict[bname] = cap_c
-        ope_cost_dict[bname] = oper_c
-
-    # Calculate Capital Cost of Flash
-    for bname in [item.name for item in aspen.Tree.FindNode(r'\Data\Blocks').Elements if item.AttributeValue(6)=='Flash2']:
-        V, D, P, n = apvar.getvar_flash(bname, 5, aspen)
-        cap_c, oper_c = eco.flash(V, D, P, n, CEPCI)
-        # The vessel has no duty in eco.flash, so a heater or cooler is added for it
-        Ti, To, Q, P = apvar.getvar_exchanger(bname, aspen)
-        if abs(Q) > 0.001:
-            Tlow, Thigh = min(Ti, To), max(Ti, To)
-            if Thigh - Tlow < 0.01:
-                Thigh = Tlow + 0.01 # The mean temperature difference is 0/0 at equal temperatures
-            if (Q > 0 and Thigh >= 254) or (Q < 0 and Tlow < -46):
-                logging.error(f"No utility for the duty of flash '{bname}'")
-                hx = [0, 10**8] # Same penalty as in eco.column
-            elif Q > 0:
-                hx = eco.exchanger(Tlow, Thigh, Q, P, CEPCI)
-            else:
-                hx = eco.exchanger(Thigh, Tlow, Q, P, CEPCI)
-            cap_c, oper_c = cap_c + hx[0], oper_c + hx[1]
-        capital_cost_dict[bname] = cap_c
-        ope_cost_dict[bname] = oper_c
-
-    # Calculate Capital Cost of exchanger
-    for bname in [item.name for item in aspen.Tree.FindNode(r'\Data\Blocks').Elements if item.AttributeValue(6)=='Heater']:
-        Ti, To, Q, P = apvar.getvar_exchanger(bname, aspen)
-        cap_c, oper_c = eco.exchanger(Ti, To, Q, P, CEPCI)
-        capital_cost_dict[bname] = cap_c
-        ope_cost_dict[bname] = oper_c
-
-    # Calculate Capital Cost of CSTR
-    for bname in [item.name for item in aspen.Tree.FindNode(r'\Data\Blocks').Elements if item.AttributeValue(6)=='RCSTR']:
-        V, D, Ti, To, P, Q, n = apvar.getvar_reactor(bname, None, None, aspen)
-        cap_c, oper_c = eco.reactor(V, D, Ti, To, P, Q, n, "CSTR", CEPCI)
-        capital_cost_dict[bname] = cap_c
-        ope_cost_dict[bname] = oper_c
-
-    # Calculate Capital Cost of plug flow reactor
-    for bname in [item.name for item in aspen.Tree.FindNode(r'\Data\Blocks').Elements if str(item.AttributeValue(6)).upper()=='RPLUG']:
-        V, D, Ti, To, P, Q, n = apvar.getvar_reactor(bname, None, None, aspen)
-        # V is already the volume of all tubes together, so it is one vessel
-        cap_c, oper_c = eco.reactor(V, D, Ti, To, P, Q, 1, "PFR", CEPCI)
-        capital_cost_dict[bname] = cap_c
-        ope_cost_dict[bname] = oper_c
-
-    # Calculate Capital Cost of batch reactor
-    for bname in [item.name for item in aspen.Tree.FindNode(r'\Data\Blocks').Elements if str(item.AttributeValue(6)).upper()=='RBATCH']:
-        if not batch or bname not in batch:
-            _left_out(bname, "give its residence time and liquid holdup, TAC_cal(aspen, batch={name: (r_time, liq_hold)})")
-            continue
-        r_time, liq_hold = batch[bname]
-        V, D, Ti, To, P, Q, n = apvar.getvar_reactor(bname, r_time, liq_hold, aspen)
-        cap_c, oper_c = eco.reactor(V, D, Ti, To, P, Q, n, "BATCH", CEPCI)
-        capital_cost_dict[bname] = cap_c
-        ope_cost_dict[bname] = oper_c
-
-    # Calculate Capital Cost of HeatX
-    for bname in [item.name for item in aspen.Tree.FindNode(r'\Data\Blocks').Elements if item.AttributeValue(6)=='HeatX']:
-        A, P, Tmin = apvar.getvar_heatx(bname, aspen)
-        cap_c, oper_c = eco.heatx(A, P, CEPCI)
-        capital_cost_dict[bname] = cap_c
-        ope_cost_dict[bname] = oper_c
-    
-    # Calculates Capital Cost for Compressor
-    for bname in [item.name for item in aspen.Tree.FindNode(r'\Data\Blocks').Elements if item.AttributeValue(6)=='Compr']:
-        W = apvar.getvar_compressor(bname, aspen)
-        cap_c, oper_c = eco.compressor(W, CEPCI)
-        capital_cost_dict[bname] = cap_c
-        ope_cost_dict[bname] = oper_c
-
-    # Calculate Capital Cost of pump
-    for bname in [item.name for item in aspen.Tree.FindNode(r'\Data\Blocks').Elements if str(item.AttributeValue(6)).upper()=='PUMP']:
-        W, P = apvar.getvar_pump(bname, aspen)
-        cap_c, oper_c = eco.pump(W, P, CEPCI)
-        capital_cost_dict[bname] = cap_c
-        ope_cost_dict[bname] = oper_c
-
-    for item in aspen.Tree.FindNode(r'\Data\Blocks').Elements:
-        if str(item.AttributeValue(6)).upper() not in PRICED + FREE:
-            _left_out(item.name, f"no cost correlation for {item.AttributeValue(6)}")
-
-    TCC = sum(capital_cost_dict.values())
-    TOC = sum(ope_cost_dict.values())
-    TAC = round(TOC + TCC/pby, 2)
-    return TAC
+    TCC = TOC = 0
+    for item in equipment:
+        for note in item.notes:
+            _report(item.name, f"'{item.name}': {note}")
+        cap_c, oper_c = _price(item, CEPCI)
+        TCC += cap_c
+        TOC += oper_c
+    return round(TOC + TCC/pby, 2)
 
 def Aspen_saving(cost_t, aspen, best, folder_path, filename, var_input):
     """In order to save Aspen Plus file at the end or during the optimization.

@@ -19,7 +19,7 @@ idaes get-extensions
 | | Aspen Plus | IDAES |
 |---|---|---|
 | Needs | Windows, Aspen Plus, pywin32 | idaes-pse, IPOPT |
-| Link | Aspen_commander.py, Get_variable.py | Idaes_commander.py |
+| Link | Aspen_commander.py, Aspen_reader.py, Get_variable.py, Units.py | Idaes_commander.py |
 | Total annual cost | TAC_cal in Aspen_commander.py | Idaes_economics.py |
 | Optimization | your script with Pso.py, SA.py, ... | Idaes_optimize.py, same algorithms plus IPOPT |
 | Example | Examples/Simulator-oriented optimization | Examples/IDAES-oriented optimization |
