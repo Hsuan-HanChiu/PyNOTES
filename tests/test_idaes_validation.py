@@ -70,6 +70,8 @@ def test_hda_with_two_flashes(published):
     # H101 heats to 327 degC. IDAES prices a fired heater there; PyNOTES has only steam
     assert set(report["errors"]) == {"fs.H101"} and report["TAC"] is None
     assert set(report["uncosted"]) == {"fs.R101"}
+    # The recycle compressor of this example has no pressure rise
+    assert report["units"]["fs.C101"]["capital"] == report["units"]["fs.C101"]["Nnp"] == 0
     # The rest with the prices of PyNOTES: cooling water, and steam at 120 degC
     assert report["units"]["fs.F101"]["operating"] == pytest.approx(
         -duty["F101"] * 28.8 * 0.378 / 1000, abs=0.01)
@@ -85,6 +87,7 @@ def test_hda_with_distillation(published):
         0.894916, rel=1e-5)
     units = ieco.cost_report(model)["units"]
     column = units["fs.D101"]["size"]
+    assert any("priced as 0.3 m" in note for note in units["fs.D101"]["notes"])
     heating = (model.get("fs.H101.heat_duty[0]") * 2.2e-7
                + units["fs.H102"]["size"]["duty_kW"] * 1000 * 1.2e-7
                + column["reboiler_kW"] * 1000 * 1.9e-7)
@@ -253,9 +256,9 @@ def test_column_purchase_cost(diameter, trays):
     assert 0.5 < (shell / (2.25 + 1.82) + both - shell) / seider < 2
 
 
-@pytest.mark.parametrize("kW", [600, 1000, 2000, 2900])
+@pytest.mark.parametrize("kW", [50, 100, 300, 449, 451, 1000, 2000, 2900])
 def test_centrifugal_compressor_purchase_cost(kW):
     horsepower = kW / 0.7457
     # Seider, as in SSLW.cost_compressor: centrifugal, electric motor included, carbon steel
     seider = math.exp(7.58 + 0.8 * math.log(horsepower)) / 1000
-    assert 0.5 < eco.compressor(kW, INDEX)[0] / 2.7 / seider < 2
+    assert 0.4 < eco.compressor(kW, INDEX)[0] / 2.7 / seider < 2

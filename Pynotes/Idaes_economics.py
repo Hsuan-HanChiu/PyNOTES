@@ -243,6 +243,8 @@ def _cost_compressor(unit, t, o, notes):
     W = _kW(unit.work_mechanical[t])
     if W < 0:
         raise CostingError("the compressor delivers work; it is running as a turbine")
+    if W < 1e-6:
+        return 0.0, 0.0, {"work_kW": W, "machines": 0}
     count = max(1, math.floor(W / 3000) + 1)
     if count > 1:
         notes.append(f"{W:.0f} kW split over {count} machines below 3000 kW")
@@ -284,6 +286,8 @@ def _cost_column(unit, t, o, notes):
         notes.append(f"diameter sized with F-factor {o['column_f_factor']:g} Pa^0.5")
     else:
         D = float(given)
+    if D < 0.3:
+        notes.append(f"diameter {D:.2g} m priced as 0.3 m")
     P, CEPCI = _barg(top_out), o["CEPCI"]
     Tt, Tb = _degC(top_out), _degC(bottom)
     Qc, Qr = _kW(unit.condenser.heat_duty[t]), _kW(unit.reboiler.heat_duty[t])
