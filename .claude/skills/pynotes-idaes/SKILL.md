@@ -33,6 +33,14 @@ If `check` fails: `pip install idaes-pse && idaes get-extensions`.
    user about them: `uncosted` units (turbines, some reactors) are not in the TAC.
 5. **`optimize`**, then check the result as described below.
 
+## Units
+
+Costs use the units of `Units.py` for both simulators: degC, barg, kW, m, m2, m3, m3/s. A path
+without units is read and set in the units of the model, often K, Pa and W; `inspect` shows
+them. Better give them: `--get 'fs.H101.inlet.pressure[0] barg'`, `"units": "degC"` in a config,
+or `model.get(path, Units.PRESSURE_BARG)` in Python. `degC` and `barg` have a zero of their own:
+use `K` and `bar` for a difference, such as a pressure drop.
+
 ## Optimization config
 
 ```json

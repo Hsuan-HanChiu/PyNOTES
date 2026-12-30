@@ -24,8 +24,10 @@ from idaes.models.unit_models.pressure_changer import ThermodynamicAssumption
 
 from Pynotes import Economics as eco
 from Pynotes import Idaes_economics as ieco
-from Pynotes.Idaes_commander import IdaesLinkError, link2idaes, parse_units
+from Pynotes import Units as units
+from Pynotes.Idaes_commander import IdaesLinkError, link2idaes, parse_units, to_units
 from Pynotes.Idaes_optimize import optimize_idaes
+from Pynotes.Report import tea
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EXAMPLES = os.path.join(ROOT, "Examples", "IDAES-oriented optimization")
@@ -66,6 +68,33 @@ def test_set_run_get_with_units(flash):
     assert flash.get("fs.H101.heat_duty[0]", "kW") == pytest.approx(
         flash.get("fs.H101.heat_duty[0]") / 1000)
     assert flash.get("fs.H101.inlet.flow_mol[0]", "kmol/hr") == pytest.approx(40 * 3.6)
+
+
+def test_the_units_of_aspen_also_work_here(flash):
+    path = "fs.F101.inlet.pressure[0]"
+    pressure = "fs.H101.inlet.pressure[0]"
+    flash.set(pressure, 0.5, units.PRESSURE_BARG)
+    assert flash.get(pressure) == pytest.approx(1.51325e5)
+    assert flash.get(pressure, "barg") == flash.get(pressure, units.PRESSURE_BARG)
+    flash.set(T_OUT, 97, units.TEMPERATURE_C)
+    assert flash.run() == 0
+    assert flash.get(T_OUT, "K") == pytest.approx(370.15)
+    assert flash.get(path, units.PRESSURE_BARG) == pytest.approx(0.5)
+
+
+def test_every_unit_of_Units_py():
+    """Each constant against the same quantity in other units."""
+    from pyomo.environ import units as u
+
+    for unit, quantity, expected in (
+        (units.AREA_M2, 100 * u.ft**2, 9.290304), (units.LENGTH_M, 10 * u.ft, 3.048),
+        (units.VOLUME_M3, 1000 * u.L, 1.0), (units.VOLUME_FLOW_M3_S, 3600 * u.m**3 / u.hr, 1.0),
+        (units.POWER_KW, 3.6 * u.GJ / u.hr, 1000.0), (units.TEMPERATURE_C, 300 * u.K, 26.85),
+        (units.PRESSURE_BARG, 2 * u.atm, 1.01325),
+    ):
+        assert to_units(quantity, unit) == pytest.approx(expected), unit.name
+    assert {v.name for v in vars(units).values() if isinstance(v, units.Unit)} == {
+        "m^2", "m", "m^3", "m^3/s", "kW", "degC", "barg"}
 
 
 def test_material_balance(flash):
@@ -184,6 +213,19 @@ def test_flash_duty_is_not_free(flash):
     heated = ieco.cost_report(flash)["units"]["fs.F101"]
     assert base["operating"] == 0
     assert heated["operating"] > 0
+
+
+def test_report_has_the_shape_of_the_aspen_one_and_goes_into_tea(flash):
+    flash.run()
+    report = ieco.cost_report(flash)
+    assert set(report) == {"units", "uncosted", "errors", "TCC", "TOC", "TAC", "Nnp", "basis"}
+    for unit in report["units"].values():
+        assert set(unit) == {"type", "capital", "operating", "size", "notes", "Nnp"}
+    # The heater needs an operator, the adiabatic flash vessel does not
+    assert {n: u["Nnp"] for n, u in report["units"].items()} == {"fs.H101": 1, "fs.F101": 0}
+    benzene = 20 * 0.07811 * 3600  # kg/h
+    price = tea(report, {"benzene": (benzene, None)})["minimum_price"]
+    assert tea(report, {"benzene": (benzene, price)})["IRR"] == pytest.approx(0.15, abs=1e-4)
 
 
 def test_no_utility_is_an_error_not_a_price():

@@ -253,6 +253,7 @@ def column(D, NT, Tt, Tb, Qc, Qr, P, CEPCI):
     3. Condenser (Top)
     4. Reboiler (Bot)
     
+    A diameter below 0.3 meter is priced as 0.3 meter, the smallest tray of the correlation.
     It should be noted that the stage height is set to be 0.6096 meter as default,
     heat recovered in the cooler is used to generate corresponding level of steam as well.
 
@@ -284,6 +285,7 @@ def column(D, NT, Tt, Tb, Qc, Qr, P, CEPCI):
     Returns:
         List: [Captital cost, Operating cost]
     """
+    D = max(D, 0.3)
     H = float(NT)*0.6096*1.2
     V = np.pi/4*D*D*H
     FM = 1
@@ -399,9 +401,10 @@ def column(D, NT, Tt, Tb, Qc, Qr, P, CEPCI):
 
 def compressor(W, CEPCI):
     """
-    Work between 450 to 3000 kW will apply centrifugal comppressor, 
-    in the range of 18 to 450 kW will apply rotary compressor,
-    work less than 18 will set to be 18 kW,
+    Centrifugal compressor of carbon steel, Turton et al. Appendix A, for 450 to 3000 kW.
+    The same curve is used down to 18 kW: the rotary curve of the book does not join it at
+    450 kW, where it costs 4.5 times the correlation of Seider et al.
+    Work less than 18 will set to be 18 kW, no work costs nothing,
     work of 3000 kW or more will be divided over equal machines below 3000 kW.
     
     Args:
@@ -411,15 +414,11 @@ def compressor(W, CEPCI):
     Returns:
         List: [Captital cost, Operating cost]
     """
+    if abs(W) < 1e-6:
+        return [0, 0]
     n = max(1, int(W//3000)+1)
-    Wn = W/n
-    if Wn >= 450:
-        CP = 10**(2.2897+1.3604*np.log10(Wn)-0.1027*(np.log10(Wn))**2) # Centrifugal compressor
-    elif Wn >= 18:
-        CP = 10**(5.0355-1.8002*np.log10(Wn)+0.8253*(np.log10(Wn))**2) # Rotary Compressor
-    else:
-        W_limit = 18
-        CP = 10**(5.0355-1.8002*np.log10(W_limit)+0.8253*(np.log10(W_limit))**2)
+    Wn = max(W/n, 18)
+    CP = 10**(2.2897+1.3604*np.log10(Wn)-0.1027*(np.log10(Wn))**2)
 
     FBM = 2.7
     CBM = round((CP*FBM/1000)*n*CEPCI/397, 2)
@@ -511,11 +510,15 @@ def exchanger(Ti, To, Q, P, CEPCI):
             A = Q/0.852/Tlm
             OPER = -Q*3600*8000*PROPYLENE/10**9
         else:
-            A = 10^4
-            OPER = 10^8
+            A = 10**4
+            OPER = 10**8 # Colder than the coldest utility
         A = abs(A) # Q is negative for cooling, the area is not
     else:
-        if To > 174:
+        steam = 254 if To > 174 else 184 if To > 150 else 160 if To > 110 else 120
+        if Q > 0 and max(Ti, To) >= steam:
+            A = 10**4
+            OPER = 10**8 # Hotter than the steam
+        elif To > 174:
             Tlm = ((254-To)-(254-Ti))/np.log((254-To)/(254-Ti))
             OPER = Q*3600*8000*STEAM_254/10**9
             A = Q/0.568/Tlm

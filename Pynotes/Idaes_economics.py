@@ -24,6 +24,8 @@ from idaes.models.unit_models.pressure_changer import PressureChangerData, Therm
 from idaes.models_extra.column_models.tray_column import TrayColumnData
 
 from . import Economics as eco
+from . import Report
+from . import Units as units
 from .Idaes_commander import to_units
 
 log = logging.getLogger(__name__)
@@ -49,15 +51,15 @@ class CostingError(Exception):
 
 # -- process data in the units of Economics.py ---------------------------------
 def _degC(state):
-    return to_units(state.temperature, "degC")
+    return to_units(state.temperature, units.TEMPERATURE_C)
 
 
 def _barg(state):
-    return to_units(state.pressure, pyunits.bar) - 1.01325
+    return to_units(state.pressure, units.PRESSURE_BARG)
 
 
 def _kW(var):
-    return to_units(var, pyunits.kW)
+    return to_units(var, units.POWER_KW)
 
 
 def _built(state, name):
@@ -193,7 +195,7 @@ def _cost_flash(unit, t, o, notes):
 
 
 def _cost_heat_exchanger(unit, t, o, notes):
-    area = to_units(unit.area, pyunits.m**2)
+    area = to_units(unit.area, units.AREA_M2)
     sides = (unit.hot_side, unit.cold_side)
     P = max(_barg(s) for side in sides for s in (side.properties_in[t], side.properties_out[t]))
     return _hx_capital(area, P, o["CEPCI"], notes), 0.0, {"area_m2": area}
@@ -201,7 +203,7 @@ def _cost_heat_exchanger(unit, t, o, notes):
 
 def _cost_cstr(unit, t, o, notes):
     _, outlet = _cv_ends(unit, t)
-    count, V = _volumes(to_units(unit.volume[t], pyunits.m**3), 35)
+    count, V = _volumes(to_units(unit.volume[t], units.VOLUME_M3), 35)
     D = (V * 2 / np.pi) ** (1 / 3)
     Q = _kW(unit.heat_duty[t]) if unit.component("heat_duty") is not None else 0.0
     T = _degC(outlet)
@@ -215,6 +217,8 @@ def _cost_compressor(unit, t, o, notes):
     W = _kW(unit.work_mechanical[t])
     if W < 0:
         raise CostingError("the compressor delivers work; it is running as a turbine")
+    if W < 1e-6:
+        return 0.0, 0.0, {"work_kW": W, "machines": 0}
     count = max(1, math.floor(W / 3000) + 1)
     if count > 1:
         notes.append(f"{W:.0f} kW split over {count} machines below 3000 kW")
@@ -256,6 +260,8 @@ def _cost_column(unit, t, o, notes):
         notes.append(f"diameter sized with F-factor {o['column_f_factor']:g} Pa^0.5")
     else:
         D = float(given)
+    if D < 0.3:
+        notes.append(f"diameter {D:.2g} m priced as 0.3 m")
     P, CEPCI = _barg(top_out), o["CEPCI"]
     Tt, Tb = _degC(top_out), _degC(bottom)
     Qc, Qr = _kW(unit.condenser.heat_duty[t]), _kW(unit.reboiler.heat_duty[t])
@@ -281,8 +287,7 @@ def cost_report(model, **options):
         options: Any of DEFAULTS (CEPCI, payback, column_diameter, ...)
 
     Returns:
-        Dict: TAC, TCC, TOC, units, notes, uncosted and errors. TAC is None if a unit
-        could not be priced. 'uncosted' lists units that TAC leaves out.
+        Dict: The report described in Report.py, the same as for Aspen Plus
     """
     unknown = set(options) - set(DEFAULTS)
     if unknown:
@@ -298,25 +303,26 @@ def cost_report(model, **options):
             continue
         try:
             if isinstance(unit, TrayColumnData):
-                result = _cost_column(unit, t, o, notes)
+                result, sort = _cost_column(unit, t, o, notes), "column"
             elif isinstance(unit, FlashData):
-                result = _cost_flash(unit, t, o, notes)
+                result, sort = _cost_flash(unit, t, o, notes), "vessel"
             elif isinstance(unit, (HeatExchangerData, HeatExchangerNTUData)):
-                result = _cost_heat_exchanger(unit, t, o, notes)
+                result, sort = _cost_heat_exchanger(unit, t, o, notes), "exchanger"
             elif isinstance(unit, HeaterData):
-                result = _cost_heater(unit, t, o, notes)
+                result, sort = _cost_heater(unit, t, o, notes), "utility exchanger"
             elif isinstance(unit, CSTRData):
-                result = _cost_cstr(unit, t, o, notes)
+                result, sort = _cost_cstr(unit, t, o, notes), "reactor"
             elif isinstance(unit, PressureChangerData) and unit.config.compressor:
                 pump = unit.config.thermodynamic_assumption == ThermodynamicAssumption.pump
                 result = (_cost_pump if pump else _cost_compressor)(unit, t, o, notes)
+                sort = "pump" if pump else "compressor"
             else:
                 result = None
                 report["uncosted"][name] = f"Economics.py has no correlation for {kind}"
                 cv = unit.component("control_volume")
                 if (unit.component("heat_duty") is not None
                         and cv is not None and hasattr(cv, "properties_in")):
-                    result = _cost_heater(unit, t, o, notes)
+                    result, sort = _cost_heater(unit, t, o, notes), "utility exchanger"
                     report["uncosted"][name] += "; only its heating or cooling is priced"
             if result is None:
                 continue
@@ -329,14 +335,11 @@ def cost_report(model, **options):
         report["units"][name] = {
             "type": kind, "capital": float(capital), "operating": float(operating),
             "size": {k: float(v) for k, v in data.items()}, "notes": notes,
+            # A heater, or the heater of a flash vessel, only counts if it has a duty
+            "Nnp": (int(abs(data.get("duty_kW", 0)) > 1e-6)
+                    if sort in ("vessel", "utility exchanger") else Report.operated(sort, data)),
         }
-    report["TCC"] = sum(u["capital"] for u in report["units"].values())
-    report["TOC"] = sum(u["operating"] for u in report["units"].values())
-    report["TAC"] = (
-        None if report["errors"] else round(report["TOC"] + report["TCC"] / o["payback"], 2)
-    )
-    report["basis"] = {**o, "money": "kUSD and kUSD/year"}
-    return report
+    return Report.finish(report, o)
 
 
 def TAC_cal(model, **options):

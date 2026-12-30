@@ -1,4 +1,20 @@
 # Techno-economic analysis
+From a flowsheet, start with the cost report. It is the same for Aspen Plus and IDAES, and no
+cost has to be typed in:
+```python
+from Pynotes.Aspen_commander import cost_report   # or Pynotes.Idaes_economics
+from Pynotes.Report import tea
+
+report = cost_report(aspen)                       # each unit, TCC, TOC, TAC
+result = tea(report, products={"HPA": (28.04, None)},        # kg/h, USD/kg; None: find it
+             raw_materials={"feed": (35.0, 0.9)}, wastes={"water": (7.3, 0.056)})
+result["minimum_price"]                           # USD/kg at 15 % IRR
+```
+Give the price in place of `None` to get the IRR. Read `result["warnings"]` too: it lists the
+units that have no cost.
+
+With costs from elsewhere, use TEA_main.py as described below.
+
 In techno-economic analysis TEA.py and TEA_main.py would be needed.
 Fortunately, there would be any of the modifications required in TEA.py, all you have to do is adding TCC, TOC, TWC, TMC to the TEA_main.py.
 ```python

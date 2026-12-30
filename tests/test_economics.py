@@ -67,6 +67,48 @@ def test_condenser_is_priced_by_its_own_area(duty):
     assert price == pytest.approx(exchanger_price(area), abs=0.02)
 
 
+def test_compressor_price_has_no_jump_and_none_without_work():
+    assert eco.compressor(0, CEPCI) == eco.compressor(1e-14, CEPCI) == [0, 0]
+    assert eco.compressor(449, CEPCI)[0] == pytest.approx(eco.compressor(451, CEPCI)[0], rel=0.01)
+    prices = [eco.compressor(kW, CEPCI)[0] for kW in range(18, 2999, 5)]
+    assert prices == sorted(prices)
+
+
+def test_thin_column_is_priced_as_the_smallest_tray():
+    def price(D):
+        return eco.column(D, 10, 60, 100, 0, 0, 0, CEPCI)[0]
+
+    assert price(0.05) == price(0.1) == price(0.3)
+    assert price(0.31) != price(0.3)
+
+
+def test_cooling_colder_than_propylene_is_a_penalty():
+    for To in (-47, -60, -150):
+        capital, operating = eco.exchanger(To + 20, To, -500, 0, CEPCI)
+        assert math.isfinite(capital) and operating == 10**8
+
+
+def test_heating_hotter_than_steam_is_a_penalty():
+    rng = random.Random()
+    for _ in range(200):
+        Ti, To, Q = rng.uniform(0, 300), rng.uniform(0, 300), rng.uniform(1, 5000)
+        steam = 254 if To > 174 else 184 if To > 150 else 160 if To > 110 else 120
+        capital, operating = eco.exchanger(Ti, To, Q, 0, CEPCI)
+        assert math.isfinite(capital)
+        assert (operating == 10**8) == (max(Ti, To) >= steam), (Ti, To, Q)
+        if max(Ti, To) < steam:
+            area = Q / 0.568 / ((To - Ti) / math.log((steam - Ti) / (steam - To)))
+            # Below 1 m2 the price is outside the correlation, but still a number
+            assert capital == pytest.approx(exchanger_price(area), abs=0.01, rel=1e-6)
+
+
+def test_optimization_goes_on_past_a_heater_that_is_too_hot(commander):
+    from test_aspen_reader import build, heater
+
+    aspen = build({"H": "Heater"}, heater("H", 20, 260, 500.0))
+    assert 10**8 <= commander.TAC_cal(aspen) < 1.1 * 10**8
+
+
 class Node:
     def __init__(self, value=None, name="", kind=None, children=()):
         self.value = self.Value = value
@@ -147,7 +189,7 @@ def test_compressor_takes_kW():
     for kW, machines in ((10, 1), (100, 1), (2000, 1), (7000, 3)):
         size = max(kW / machines, 18)
         x = math.log10(size)
-        k = (2.2897, 1.3604, -0.1027) if size >= 450 else (5.0355, -1.8002, 0.8253)
+        k = (2.2897, 1.3604, -0.1027)
         price = machines * 10 ** (k[0] + k[1] * x + k[2] * x * x) * 2.7 / 1000 * CEPCI / 397
         capital, operating = eco.compressor(kW, CEPCI)
         assert capital == pytest.approx(price, abs=0.01)
