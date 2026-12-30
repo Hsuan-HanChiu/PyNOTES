@@ -142,7 +142,8 @@ def cost_report(aspen, batch=None, CEPCI=821.1, payback=3):
             continue
         size = {k: float(v) for k, v in item.size.items() if k != 'type'}
         if item.kind == 'compressor':
-            size['machines'] = max(1, int(item.size['work_kW']//3000)+1) # As in eco.compressor
+            W = item.size['work_kW']
+            size['machines'] = 0 if abs(W) < 1e-6 else max(1, int(W//3000)+1) # As in eco.compressor
         # A Flash2 with a duty is two pieces of equipment, a vessel and an exchanger
         unit = report["units"].setdefault(item.name, {
             "type": item.block_type, "capital": 0.0, "operating": 0.0,
