@@ -1,0 +1,19 @@
+{
+  "TITLE": "Toluene hydrodealkylation: reactor, cooler and flash; the feed comes from a furnace",
+  "COMPONENTS": ["hydrogen", "methane", "benzene", "toluene"],
+  "PROPERTIES": "IDEAL",
+  "REACTIONS": {
+    "R1": {"STOIC": {"toluene": -1, "hydrogen": -1, "benzene": 1, "methane": 1},
+           "PRE-EXP": 6.3e10, "ACT-ENERGY": 217.6, "EXP": {"toluene": 1, "hydrogen": 0.5}}
+  },
+  "STREAMS": {
+    "FEED": {"TEMP": 620, "PRES": 34, "MOLE-FLOW": 500,
+             "MOLE-FRAC": {"hydrogen": 0.6, "methane": 0.2, "toluene": 0.2}}
+  },
+  "BLOCKS": {
+    "RX": {"TYPE": "RPLUG", "IN": "FEED", "OUT": "S2", "PHASE": "V", "ADIABATIC": true,
+           "LENGTH": 9, "DIAM": 1.5, "REACTIONS": ["R1"]},
+    "C1": {"TYPE": "HEATER", "IN": "S2", "OUT": "S3", "TEMP": 38},
+    "F1": {"TYPE": "FLASH2", "IN": "S3", "OUT": {"V": "GAS", "L": "LIQ"}, "TEMP": 38, "PRES": 32}
+  }
+}

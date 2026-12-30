@@ -351,7 +351,8 @@ def link2idaes(source, build="build", build_args=None, solver_options=None):
     """Link to an IDAES flowsheet and solve it once.
 
     Args:
-        source: Path of a Python file, a build function, or a ready ConcreteModel
+        source: Path of a Python file, a build function, a ready ConcreteModel, or a case of
+            Case.py (path of a .json file or a dict), whose build_args are {"T1.NSTAGE": 14}
         build (String): Name of the build function in the file
         build_args (Dict): Arguments for the build function
         solver_options (Dict): IPOPT options
@@ -371,6 +372,15 @@ def link2idaes(source, build="build", build_args=None, solver_options=None):
         return IdaesModel(finished, solver_options=solver_options)
     if callable(source):
         return IdaesModel(source, build_args, solver_options)
+    if isinstance(source, dict) or str(source).endswith(".json"):
+        from . import Case
+        from .Idaes_case import build_case
+
+        case = Case.read(source)
+        # A case is built solved; a column does not stand a large first step away from that
+        return IdaesModel(lambda **changes: build_case(case, **changes), build_args,
+                          {"max_iter": 300, "bound_push": 1e-8, "mu_init": 1e-6,
+                           **(solver_options or {})})
     module = load_module(source)
     builder = getattr(module, build, None)
     if not callable(builder):

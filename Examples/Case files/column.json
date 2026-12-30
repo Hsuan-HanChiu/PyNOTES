@@ -1,0 +1,13 @@
+{
+  "TITLE": "Benzene-toluene column",
+  "COMPONENTS": ["benzene", "toluene"],
+  "PROPERTIES": "IDEAL",
+  "STREAMS": {
+    "F": {"TEMP": 95, "PRES": 1.2, "MOLE-FLOW": 144, "MOLE-FRAC": {"benzene": 0.5, "toluene": 0.5}}
+  },
+  "BLOCKS": {
+    "T1": {"TYPE": "RADFRAC", "IN": "F", "OUT": {"D": "D", "B": "B"},
+           "NSTAGE": 22, "FEED-STAGE": 11, "CONDENSER": "TOTAL", "PRES1": 1.013, "DP-STAGE": 0.007,
+           "MOLE-FRAC-D": {"benzene": 0.99}, "MOLE-FRAC-B": {"toluene": 0.99}}
+  }
+}
